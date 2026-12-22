@@ -1,0 +1,16 @@
+# MTK vpud (VCU userspace daemon). Oceanm does not pull full mediatek
+# sepolicy_vndr; without this, /vendor/bin/vpud stays vendor_file → init
+# refuses start → kernel fops_vcodec_open "Invalid vcu firmware, should be
+# 0.2.14!" (version handshake never happens; not a real SCP/kernel mismatch).
+type vpud_native, domain;
+type vpud_native_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(vpud_native)
+
+allow vpud_native self:capability sys_nice;
+# /dev/vcu is labeled video_device in oceanm file_contexts (no vcu_device yet).
+allow vpud_native video_device:chr_file rw_file_perms;
+allow vpud_native ion_device:chr_file rw_file_perms;
+
+# Bring-up: permissive until thermal/tee/sysfs denials mapped.
+permissive vpud_native;

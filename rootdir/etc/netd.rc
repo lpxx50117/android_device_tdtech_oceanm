@@ -1,0 +1,22 @@
+# OceanM bring-up: replace netd1shot self-test (reboot,netd1shot-fail on 4.14).
+service netd1shot /system/bin/true
+    disabled
+    class main
+    user root
+    oneshot
+    override
+
+# Override platform netd: drop onrestart restart zygote so a BPF/iptables
+# failure cannot death-loop zygote before system_server.
+service netd /system/bin/netd
+    disabled
+    class main
+    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER IPC_LOCK KILL NET_ADMIN NET_BIND_SERVICE NET_RAW SETUID SETGID
+    user root
+    group root net_admin
+    rlimit memlock 1073741824 1073741824
+    socket dnsproxyd stream 0660 root inet
+    socket mdns stream 0660 root system
+    socket fwmarkd stream 0660 root inet
+    updatable
+    override

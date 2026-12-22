@@ -1,0 +1,15 @@
+# Arm when the mux AT port is up. The script waits for a loaded SIM, not
+# sys.boot_completed: boot_completed rises after the lock screen is already up.
+# Never tie AT to md1.status=ready.
+service vendor.oceanm-erat /vendor/bin/oceanm_erat.sh 0
+    class late_start
+    user radio
+    group radio system
+    oneshot
+    disabled
+
+on property:vendor.ril.mux.start=1
+    start vendor.oceanm-erat
+
+on property:sys.boot_completed=1
+    start vendor.oceanm-erat

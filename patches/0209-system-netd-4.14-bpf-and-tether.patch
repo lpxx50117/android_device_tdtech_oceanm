@@ -1,0 +1,68 @@
+diff --git a/server/Controllers.cpp b/server/Controllers.cpp
+index 8a2c3be..4f238d6 100644
+--- a/server/Controllers.cpp
++++ b/server/Controllers.cpp
+@@ -335,20 +335,27 @@ void Controllers::init() {
+         // As such simply exit netd.  This may crash loop the system, but by failing
+         // to bootup we will trigger rollback and thus this offers us protection against
+         // a mainline update breaking things.
+-        exit(2);
++        //
++        // M40 bring-up: OEM 4.14 cannot pin V+ xt_bpf objects; exiting here
++        // crash-loops netd → onrestart zygote and blocks system_server forever.
++        // Continue without bandwidth accounting.
++        gLog.error("M40: continuing without BandwidthController");
+     }
+     gLog.info("Enabling bandwidth control: %" PRId64 "us", s.getTimeAndResetUs());
+ 
+     if (int ret = RouteController::Init(NetworkController::LOCAL_NET_ID)) {
+         gLog.error("Failed to initialize RouteController (%s)", strerror(-ret));
+-        exit(3);
++        // M40 bring-up: do not crash-loop netd/zygote if routing hooks fail
++        // on the OEM 4.14 netfilter feature set.
++        gLog.error("M40: continuing without RouteController");
+     }
+     gLog.info("Initializing RouteController: %" PRId64 "us", s.getTimeAndResetUs());
+ 
+     netdutils::Status xStatus = XfrmController::Init();
+     if (!isOk(xStatus)) {
+         gLog.error("Failed to initialize XfrmController (%s)", netdutils::toString(xStatus).c_str());
+-        exit(4);
++        // M40 bring-up: keep netd alive without IPsec/xfrm hooks.
++        gLog.error("M40: continuing without XfrmController");
+     };
+     gLog.info("Initializing XfrmController: %" PRId64 "us", s.getTimeAndResetUs());
+ }
+diff --git a/server/TetherController.cpp b/server/TetherController.cpp
+index b159d95..34aaac2 100644
+--- a/server/TetherController.cpp
++++ b/server/TetherController.cpp
+@@ -291,7 +291,12 @@ int TetherController::startTethering(bool usingLegacyDnsProxy, int num_addrs, ch
+         return -res;
+     }
+     const android::base::ScopeGuard attrGuard = [&] { posix_spawnattr_destroy(&attr); };
+-    res = posix_spawnattr_setflags(&attr, POSIX_SPAWN_USEVFORK | POSIX_SPAWN_CLOEXEC_DEFAULT);
++    // Do not set POSIX_SPAWN_CLOEXEC_DEFAULT: bionic implements it via close_range(2),
++    // which kernels before 5.9 (e.g. OceanM prebuilt 4.14) lack. That made the
++    // vfork child _exit(127), leaving a Broken pipe on mDaemonFd and tearing SoftAP
++    // down via setDnsForwarders. Pipe ends are already O_CLOEXEC; dup2 clears it on
++    // stdin for the dnsmasq command channel.
++    res = posix_spawnattr_setflags(&attr, POSIX_SPAWN_USEVFORK);
+     if (res) {
+         ALOGE("posix_spawnattr_setflags failed (%s)", strerror(res));
+         return -res;
+diff --git a/server/netd.rc b/server/netd.rc
+index 38f7cd4..cc6f15c 100644
+--- a/server/netd.rc
++++ b/server/netd.rc
+@@ -10,7 +10,9 @@ service netd1shot /system/bin/netd oneshot
+     updatable
+     # these two only apply to 'netd1shot'
+     oneshot
+-    reboot_on_failure reboot,netd1shot-fail
++    # M40 bring-up: 4.14 cannot satisfy BPF/netd oneshot; reboot_on_failure
++    # caused reboot,netd1shot-fail right after bpfloader was unblocked.
++    # reboot_on_failure reboot,netd1shot-fail
+ 
+ # Keep in sync with 'netd1shot' above.
+ service netd /system/bin/netd

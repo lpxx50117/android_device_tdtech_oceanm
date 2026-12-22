@@ -1,0 +1,9 @@
+# Magisk bind-mounts patched init.rc files from debug_ramdisk tmpfs onto
+# /system. overlay_remounter must unmount those binds before remounting the
+# userdebug overlay, then bind them back.
+userdebug_or_eng(`
+allow overlay_remounter tmpfs:filesystem { mount unmount remount };
+allow overlay_remounter tmpfs:dir search;
+allow overlay_remounter tmpfs:file { getattr open read };
+allow overlay_remounter tmpfs:lnk_file { getattr read };
+')

@@ -1,0 +1,33 @@
+# Label /proc/ged so HWC/SF/Mali GED can open it (otherwise stays proc:s0).
+genfscon proc /ged u:object_r:proc_ged:s0
+
+# Huawei/MTK battery / charger / FG (UI_SOC lives under platform/battery).
+genfscon sysfs /devices/platform/battery u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/huawei_battery u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/mt_charger u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/wireless_charger u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /class/power_supply u:object_r:sysfs_batteryinfo:s0
+
+# Huawei THP / ts_kit sysfs (stock vendor_sepolicy.cil)
+genfscon sysfs /devices/platform/huawei_thp u:object_r:sysfs_touchscreen:s0
+genfscon sysfs /devices/platform/huawei_touch u:object_r:sysfs_touchscreen:s0
+genfscon sysfs /touchscreen u:object_r:sysfs_touchscreen:s0
+
+# AW8624 haptic under i2c-3 addr 0x5a (class symlink → this real path)
+genfscon sysfs /devices/platform/11cb0000.i2c3/i2c-3/3-005a/leds/vibrator u:object_r:sysfs_vibrator:s0
+
+# Flashlight (Settings torch still needs Camera HAL; label for system/cameraserver)
+genfscon sysfs /devices/platform/flashlight_core/leds/torch u:object_r:sysfs_leds:s0
+
+# Type-C dual_role_usb (TCPC 0x4e on i2c5). Unlabeled sysfs → HAL/shell get
+# ????????? on data_role/power_role/mode; status-bar USB details stay gray.
+genfscon sysfs /devices/platform/11f00000.i2c5/i2c-5/5-004e/tcpc u:object_r:sysfs_usb:s0
+
+# Huawei SensorHub sysfs (sensors.default.so: libsensor_ver / step_counter_info / offsets).
+genfscon sysfs /class/sensors u:object_r:sysfs_sensor:s0
+genfscon sysfs /devices/virtual/sensors u:object_r:sysfs_sensor:s0
+genfscon sysfs /devices/platform/huawei_sensor u:object_r:sysfs_sensor:s0
+genfscon sysfs /devices/virtual/ap_sensor u:object_r:sysfs_sensor:s0
+
+# SN100 NFC (/sys/nfc → this node). Unlabeled sysfs → HAL cannot read nfc_chip_type.
+genfscon sysfs /devices/platform/11cb0000.i2c3/i2c-3/3-0028 u:object_r:sysfs_nfc:s0

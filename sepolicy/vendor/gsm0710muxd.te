@@ -1,0 +1,17 @@
+# GSM 07.10 mux — ttyC0 channel mux ahead of legacy RIL paths.
+# Fusion (c6m_1rild) may not need it, but mdinit still ctl.starts it.
+
+type gsm0710muxd, domain;
+type gsm0710muxd_exec, exec_type, file_type, vendor_file_type;
+type gsm0710muxd_device, dev_type;
+
+init_daemon_domain(gsm0710muxd)
+
+allow gsm0710muxd gsm0710muxd_device:chr_file rw_file_perms;
+allow gsm0710muxd ccci_device:chr_file rw_file_perms;
+allow gsm0710muxd vendor_file:dir r_dir_perms;
+allow gsm0710muxd vendor_file:file r_file_perms;
+
+set_prop(gsm0710muxd, vendor_radio_prop)
+
+permissive gsm0710muxd;

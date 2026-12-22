@@ -1,0 +1,19 @@
+# OceanM emdlogger1 (system_ext). Vendor device allows live in
+# sepolicy/vendor/nsg_mdlog.te because those types are vendor-only.
+
+type emdlogger_exec, system_file_type, exec_type, file_type;
+typeattribute emdlogger coredomain;
+# Apps run with MCS categories; without mlstrustedsubject, connectto the
+# MD logger socket is denied even when TE allow rules exist.
+typeattribute emdlogger mlstrustedsubject;
+
+init_daemon_domain(emdlogger)
+
+allow emdlogger self:unix_stream_socket { create bind listen accept read write getattr getopt setopt };
+allow emdlogger self:unix_dgram_socket { create bind read write };
+allow emdlogger self:tcp_socket { create bind listen accept read write getattr getopt setopt };
+allow emdlogger system_data_file:dir create_dir_perms;
+allow emdlogger system_data_file:file create_file_perms;
+
+# Bring-up: remaining MTK type graph not fully ported.
+permissive emdlogger;

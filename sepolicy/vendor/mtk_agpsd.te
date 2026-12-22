@@ -1,0 +1,29 @@
+# MTK AGPS daemon (/vendor/bin/mtk_agpsd, init service `agpsd` from
+# /vendor/etc/init/mtk_agpsd_p.rc). Oceanm does not pull the stock
+# vendor_sepolicy.cil that declares mtk_agpsd/mtk_agpsd_exec, so without this
+# the binary stays vendor_file and init refuses to start it:
+#   Unable to start service 'agpsd' (no domain transition).
+# With agpsd down, mnld spams `MNL2AGPS: connect() failed ... Connection refused`
+# and gets no AGPS/SUPL assistance.
+type mtk_agpsd, domain;
+type mtk_agpsd_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(mtk_agpsd)
+net_domain(mtk_agpsd)
+
+# init.rc: socket agpsd / agpsd2 / agpsd3 (stream 660 gps system|inet)
+allow init agpsd_socket:sock_file create_file_perms;
+allow mtk_agpsd agpsd_socket:sock_file rw_file_perms;
+allow mtk_agpsd mtk_agpsd:unix_stream_socket { create_socket_perms_no_ioctl listen accept };
+allow mtk_agpsd mtk_agpsd:unix_dgram_socket create_socket_perms_no_ioctl;
+
+# mnld <-> agpsd: abstract dgram sockets (mtk_mnl2agps / mtk_agps2mnl).
+allow mnld mtk_agpsd:unix_dgram_socket sendto;
+allow mtk_agpsd mnld:unix_dgram_socket sendto;
+
+# init.rc: mkdir /data/vendor/agps_supl 0771 gps system
+allow mtk_agpsd vendor_data_file:dir create_dir_perms;
+allow mtk_agpsd vendor_data_file:file create_file_perms;
+
+# Bring-up: permissive until remaining SUPL/APN/framework-socket denials are mapped.
+permissive mtk_agpsd;

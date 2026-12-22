@@ -1,0 +1,36 @@
+on early-init
+
+on init
+
+on early-fs
+
+on fs
+
+on post-fs
+
+on post-fs-data
+
+on early-boot
+
+on boot
+    setprop ro.odm.build.fingerprint ${ro.product.odm.brand}/${ro.product.odm.name}/${ro.product.odm.device}_${ro.boot.product.hardware.sku}:${ro.build.version.release}/${ro.vendor.build.id}/${ro.vendor.build.version.incremental}:${ro.vendor.build.type}/${ro.vendor.build.tags}
+    setprop persist.radio.multisim.config dsds
+    setprop persist.vendor.radio.msimmode dsds
+    setprop persist.vendor.radio.multisimslot 2
+    setprop ro.odm.phycomcfg_version OCE_AN
+
+on property:sys.boot_completed=1
+    write /proc/self/reclaim file
+
+# Service add below.
+# IR: stock HIDL vendor.ir-hal-1-0 removed — A17 uses AIDL
+# android.hardware.ir-service.example + consumerir.mt6885 (/dev/irtx).
+
+#hyperhold
+service hyperhold-hw-1-0 /vendor/bin/hw/vendor.huawei.hardware.hyperhold@1.0-service
+    override
+    oneshot
+    disabled
+    class hal
+    user root
+    group system

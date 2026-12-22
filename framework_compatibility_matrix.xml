@@ -1,0 +1,112 @@
+<!-- Device-specific HALs declared in vendor/odm manifests -->
+<compatibility-matrix version="1.0" type="framework">
+    <hal format="hidl" optional="true">
+        <name>vendor.mediatek.hardware.gpu</name>
+        <version>1.0</version>
+        <interface>
+            <name>IGraphicExt</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.hyperhold</name>
+        <version>1.0</version>
+        <interface>
+            <name>IPersistingData</name>
+            <instance>hyperhold_hal</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.nfc</name>
+        <version>1.0</version>
+        <interface>
+            <name>IHWNfc</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.nxpnfc</name>
+        <version>1.0</version>
+        <interface>
+            <name>INxpNfc</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <!-- wifi_ext also registers IHwWifiExt (device manifest). -->
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.wifi</name>
+        <version>1.1-2</version>
+        <interface>
+            <name>IHwWifiExt</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <!-- mtkfusionrild IRadio / IMtkRadioEx — optional so missing instances OK. -->
+    <hal format="hidl" optional="true">
+        <name>android.hardware.radio</name>
+        <version>1.0-4</version>
+        <interface>
+            <name>IRadio</name>
+            <instance>slot1</instance>
+            <instance>slot2</instance>
+            <instance>imsAospSlot1</instance>
+            <instance>imsAospSlot2</instance>
+            <instance>se1</instance>
+            <instance>se2</instance>
+            <instance>em1</instance>
+            <instance>em2</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>android.hardware.radio.config</name>
+        <version>1.0-1</version>
+        <interface>
+            <name>IRadioConfig</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.mtkradio</name>
+        <version>1.0-5</version>
+        <interface>
+            <name>IMtkRadioEx</name>
+            <instance>mtkSlot1</instance>
+            <instance>mtkSlot2</instance>
+            <instance>mtkCap1</instance>
+            <instance>mtkCap2</instance>
+            <instance>mtkRcs1</instance>
+            <instance>mtkRcs2</instance>
+            <instance>mtkSmartRatSwitch1</instance>
+            <instance>mtkSmartRatSwitch2</instance>
+            <instance>imsSlot1</instance>
+            <instance>imsSlot2</instance>
+            <instance>mtkSe1</instance>
+            <instance>mtkSe2</instance>
+            <instance>mtkEm1</instance>
+            <instance>mtkEm2</instance>
+            <instance>mtkAssist1</instance>
+            <instance>mtkAssist2</instance>
+        </interface>
+    </hal>
+    <!-- MTK FM HIDL (fm_hidl_service); stock registers instance name, not default. -->
+    <hal format="hidl" optional="true">
+        <name>vendor.mediatek.hardware.fm</name>
+        <version>1.0</version>
+        <interface>
+            <name>IFmRadio</name>
+            <instance>fm_hidl_service</instance>
+        </interface>
+    </hal>
+    <!-- Fusion Huawei IRadio for NCFG / sendSimMatchedOperatorInfo (0021).
+         Device manifest lists @2.2 slot1/slot2; FCM must include the same
+         instances or checkvintf fails with INCOMPATIBLE. -->
+    <hal format="hidl" optional="true">
+        <name>vendor.huawei.hardware.radio</name>
+        <version>2.0-2</version>
+        <interface>
+            <name>IRadio</name>
+            <instance>slot1</instance>
+            <instance>slot2</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>

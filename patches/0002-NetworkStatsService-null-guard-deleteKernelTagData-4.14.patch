@@ -1,0 +1,73 @@
+From: oceanm bring-up
+Subject: NetworkStatsService: null-guard deleteKernelTagData for 4.14 without BPF
+
+Uninstalling an app broadcasts UID_REMOVED → NetworkStatsService.removeUidsLocked
+→ deleteKernelTagData → mCookieTagMap.forEach(...). On kernels where netbpfload
+cannot pin maps, getCookieTagMap() returns null and forEach NPEs, killing
+system_server (second-screen soft reboot).
+
+Apply against:
+  packages/modules/Connectivity/service-t/src/com/android/server/net/NetworkStatsService.java
+
+Already applied in-tree for oceanm; this patch is for re-sync / next devices.
+
+--- a/service-t/src/com/android/server/net/NetworkStatsService.java
++++ b/service-t/src/com/android/server/net/NetworkStatsService.java
+@@ -2823,6 +2823,8 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+ 
+     private <K extends StatsMapKey, V extends StatsMapValue> void deleteStatsMapTagData(
+             IBpfMap<K, V> statsMap, int uid) {
++        // M40 / 4.14: maps stay null when netbpfload cannot pin — skip instead of NPE.
++        if (statsMap == null) return;
+         try {
+             statsMap.forEach((key, value) -> {
+                 if (key.uid == uid) {
+@@ -2844,8 +2846,12 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+      * @param uid
+      */
+     private void deleteKernelTagData(int uid) {
+-        try {
+-            mCookieTagMap.forEach((key, value) -> {
++        // Uninstall → UID_REMOVED hits this path. Without BPF pins, forEach on null
++        // kills system_server (second-screen soft reboot). Null maps = no-op.
++        if (mCookieTagMap != null) {
++            try {
++                mCookieTagMap.forEach((key, value) -> {
+                     // If SkDestroyListener deletes the socket tag while this code is running,
+                     // forEach will either restart iteration from the beginning or return null,
+                     // depending on when the deletion happens.
+@@ -2862,21 +2868,25 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+                     }
+                 });
+             } catch (ErrnoException e) {
+                 Log.e(TAG, "Failed to delete tag data from cookie tag map", e);
+             }
++        }
+ 
+         deleteStatsMapTagData(mStatsMapA, uid);
+         deleteStatsMapTagData(mStatsMapB, uid);
+ 
+-        try {
+-            mUidCounterSetMap.deleteEntry(new S32(uid));
+-        } catch (ErrnoException e) {
+-            logErrorIfNotErrNoent(e, "Failed to delete tag data from uid counter set map");
++        if (mUidCounterSetMap != null) {
++            try {
++                mUidCounterSetMap.deleteEntry(new S32(uid));
++            } catch (ErrnoException e) {
++                logErrorIfNotErrNoent(e, "Failed to delete tag data from uid counter set map");
++            }
+         }
+ 
+-        try {
+-            mAppUidStatsMap.deleteEntry(new S32(uid));
+-        } catch (ErrnoException e) {
+-            logErrorIfNotErrNoent(e, "Failed to delete tag data from app uid stats map");
++        if (mAppUidStatsMap != null) {
++            try {
++                mAppUidStatsMap.deleteEntry(new S32(uid));
++            } catch (ErrnoException e) {
++                logErrorIfNotErrNoent(e, "Failed to delete tag data from app uid stats map");
++            }
+         }
+     }

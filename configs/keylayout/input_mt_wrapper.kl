@@ -1,0 +1,4 @@
+# Huawei input_mt_wrapper also reports POWER/VOLUME; keep WAKE for screen-off.
+key 114   VOLUME_DOWN   WAKE
+key 115   VOLUME_UP     WAKE
+key 116   POWER         WAKE

@@ -1,0 +1,27 @@
+# MTK fuel gauge daemon — without this, capacity=-1 / UI_SOC=65535 forever.
+type fuelgauged, domain;
+type fuelgauged_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(fuelgauged)
+
+allow fuelgauged self:capability { chown fsetid };
+allow fuelgauged kmsg_device:chr_file w_file_perms;
+allow fuelgauged self:netlink_socket create_socket_perms_no_ioctl;
+allow fuelgauged self:netlink_route_socket { create_socket_perms_no_ioctl nlmsg_read nlmsg_write };
+allow fuelgauged kernel:system module_request;
+
+r_dir_file(fuelgauged, sysfs_batteryinfo)
+allow fuelgauged sysfs_batteryinfo:file w_file_perms;
+# Until full MTK labels exist, allow generic sysfs for UI_SOC / FG nodes.
+allow fuelgauged sysfs:file rw_file_perms;
+allow fuelgauged sysfs:dir r_dir_perms;
+
+allow fuelgauged mnt_vendor_file:dir create_dir_perms;
+allow fuelgauged mnt_vendor_file:file create_file_perms;
+allow fuelgauged vendor_data_file:dir create_dir_perms;
+allow fuelgauged vendor_data_file:file create_file_perms;
+allow fuelgauged input_device:dir r_dir_perms;
+allow fuelgauged input_device:file r_file_perms;
+
+# Bring-up: keep FG alive while missing MTK device types (adc_cali / nvcfg).
+permissive fuelgauged;

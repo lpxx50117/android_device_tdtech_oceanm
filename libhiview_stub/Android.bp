@@ -1,0 +1,18 @@
+// OEM camera stack DT_NEEDs libhiview.so (not in extract) and A10
+// PropertyMap(String8) / String8::toUpper symbols removed from A17 libutils.
+cc_library_shared {
+    name: "libhiview",
+    vendor: true,
+    compile_multilib: "64",
+    soc_specific: true,
+    srcs: ["hiview_stub.cpp"],
+    shared_libs: [
+        "libc++",
+        "liblog",
+        "libutils",
+    ],
+    header_libs: [
+        "libutils_headers",
+    ],
+    stl: "libc++",
+}

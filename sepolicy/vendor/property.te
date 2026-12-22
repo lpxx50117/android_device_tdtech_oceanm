@@ -1,0 +1,16 @@
+# MTK usb.rc uses vendor.usb.* (controller, acm_*, vid, …). Without a
+# vendor_property_contexts entry those setprops fail under vendor_init, so the
+# acm_enable=0 UDC path never matches and gadget bind is unstable.
+vendor_internal_prop(vendor_usb_prop);
+
+# conninfra_loader sets vendor.connsys.driver.ready=yes
+vendor_restricted_prop(vendor_mtk_wmt_prop);
+
+# Huawei THP aptouch_daemon (odm.thp.* / vendor.thp.*)
+vendor_internal_prop(aptouch_daemon_prop);
+
+# MTK RIL / NVRAM bring-up (vendor.ril.*, vendor.service.nvram_init, …)
+vendor_internal_prop(vendor_radio_prop);
+
+# MTK IMS / VoLTE properties read by com.mediatek.ims (radio domain)
+vendor_public_prop(vendor_mtk_ims_prop);

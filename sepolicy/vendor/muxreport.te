@@ -1,0 +1,14 @@
+# muxreport — modem mux reporting helper started via vendor.ril.muxreport.
+
+type muxreport, domain;
+type muxreport_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(muxreport)
+
+allow muxreport ccci_device:chr_file rw_file_perms;
+allow muxreport vendor_file:dir r_dir_perms;
+allow muxreport vendor_file:file r_file_perms;
+
+set_prop(muxreport, vendor_radio_prop)
+
+permissive muxreport;

@@ -1,0 +1,12 @@
+diff --git a/bpf/loader/netbpfload.rc b/bpf/loader/netbpfload.rc
+index bce1160..db70fee 100644
+--- a/bpf/loader/netbpfload.rc
++++ b/bpf/loader/netbpfload.rc
+@@ -66,5 +66,6 @@ service bpfloader /system/bin/false
+     disabled # started on demand via trigger
+     user root
+     oneshot
+-    reboot_on_failure reboot,netbpfload-missing
++    # M40 bring-up: do not reboot if apex override is missing on 4.14.
++    # reboot_on_failure reboot,netbpfload-missing
+     updatable

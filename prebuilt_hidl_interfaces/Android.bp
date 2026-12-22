@@ -1,0 +1,41 @@
+//
+// Prebuilt HIDL interface metadata for host_init_verifier.
+// Stock EMUI init .rc files declare these; we do not have the HIDL
+// sources, so register them as prebuilt_hidl_interfaces.
+//
+
+prebuilt_hidl_interfaces {
+    name: "hidl_vendor_huawei_and_mtk_extra_interfaces",
+    interfaces: [
+        "vendor.huawei.hardware.hyperhold@1.0::IPersistingData",
+        "vendor.huawei.hardware.biometrics.fingerprint@2.2::IExtBiometricsFingerprint",
+        "vendor.huawei.hardware.biometrics.hwfacerecognize@2.0::IBiometricsFaceRecognize",
+        "vendor.huawei.hardware.biometrics.hwsecurefacerecognize@2.0::ISecureBiometricsFaceRecognize",
+        "vendor.huawei.hardware.camera.factory@1.0::ICameraFactory",
+        "vendor.huawei.hardware.camera.factory@1.1::ICameraFactory",
+        "vendor.huawei.hardware.camera.vircamera@1.0::IVirCameraChannel",
+        "vendor.huawei.hardware.fm@1.0::IFmControl",
+        "vendor.huawei.hardware.hwairsensing.provider@1.0::IAirSensingProvider",
+        "vendor.huawei.hardware.hwairsensing@1.0::IAirSensing",
+        "vendor.huawei.hardware.hwfs@1.0::IHwfs",
+        "vendor.huawei.hardware.hwupdate@1.0::IHwUpdate",
+        "vendor.huawei.hardware.kds@1.1::IKds",
+        "vendor.huawei.hardware.modempatch@1.0::IHwmodempatch",
+        "vendor.huawei.hardware.nfc@1.0::IHWNfc",
+        "vendor.huawei.hardware.nnx@1.0::INnxService",
+        "vendor.huawei.hardware.nxpnfc@1.0::INxpNfc",
+        "vendor.huawei.hardware.tp@1.0::ITouchscreen",
+        "vendor.huawei.hardware.wifi.stereo@1.0::IStereo",
+        "vendor.huawei.hardware.wifi.waudio@1.0::IWaudio",
+        "vendor.huawei.hardware.wifi@1.1::IHwWifiExt",
+        "vendor.huawei.hardware.wifi@1.2::IHwWifiExt",
+        "vendor.mediatek.hardware.engineermode@1.0::IEmd",
+        "vendor.mediatek.hardware.engineermode@1.1::IEmd",
+        "vendor.mediatek.hardware.engineermode@1.2::IEmd",
+        "vendor.mediatek.hardware.engineermode@1.3::IEmd",
+        "vendor.mediatek.hardware.log@1.0::ILog",
+        "vendor.mediatek.hardware.mdmonitor@1.0::IMDMonitorService",
+        "vendor.mediatek.hardware.nvram@1.0::INvram",
+        "vendor.mediatek.hardware.nvram@1.1::INvram",
+    ],
+}

@@ -1,0 +1,110 @@
+# TDTech OceanM system props
+ro.sf.lcd_density=480
+ro.surface_flinger.has_wide_color_display=false
+ro.surface_flinger.use_color_management=false
+# High-refresh (90Hz): peak/default from FrameworksRes overlay + Settings peak.
+# Do not set ro.surface_flinger.game_default_frame_rate_override here — AOSP
+# base_system.mk already assigns it (duplicate → gen_build_prop fail).
+# 4 buffers: HWC/GPU miss counts were high at 90Hz with the default 3.
+ro.surface_flinger.max_frame_buffer_acquired_buffers=4
+# Panel 60↔90 is a full modeset (not VRR). Keep SF idle timer from voting a
+# lower physical rate that forces HWC through lcd_fps_scence mid-gesture.
+ro.surface_flinger.set_idle_timer_ms=0
+persist.sys.fuse.passthrough.enable=true
+
+# Soft navigation bar (DisplayPolicy): "0" forces hasNavigationBar even if
+# framework-res default config_showNavigationBar is false.
+qemu.hw.mainkeys=0
+
+# Wi‑Fi OEM default country before telephony publishes MCC.
+# Without this, first post-boot scan runs with null driver country / empty
+# channel lists and often misses 5 GHz saved APs (~20s until next scan).
+ro.boot.wificountrycode=CN
+
+# Huawei RIL HwRmcRatSwitchHandler treats missing props as vendor=hw,
+# country=default and forces AT+ERAT=0,0 (GSM). Retail country lets both
+# slots send the LTE/NR RAT. These are system_prop; keep them off vendor.prop.
+ro.hw.vendor=hw
+ro.hw.country=cn
+# Radio HAL is HIDL @1.4, which sends only the PLMN. Huawei RIL requires PLMN,AcT.
+ro.telephony.oceanm.huawei_manual_select=1
+# Card 2 can report automatic selection while it is out of service and no longer
+# searching. Resend automatic selection on phone 1 in that state.
+ro.telephony.oceanm.force_auto_select=1
+# After boot, card 2 can stay out of service on the roaming PLMN it already sees.
+# Cycle phone 1 radio and select that LTE PLMN without saving a manual selection.
+ro.telephony.oceanm.card2_boot_select=1
+
+# Graphics: set from system so SF sees them even if vendor_init drops vendor.prop.
+# egl.cfg lists mali; libGLES_mali.so is on vendor.
+ro.hardware.egl=mali
+ro.opengles.version=196610
+
+# MTK A10 gralloc often omits USAGE_HW_RENDER on scratch buffers; Skia
+# primeCache then FATAL "output buffer not gpu writeable" → white/black screen.
+service.sf.prime_shader_cache=false
+
+# Mali/A10 EGL advertises EGL_KHR_partial_update but eglSetDamageRegionKHR
+# returns EGL_BAD_ACCESS → libhwui LOG_ALWAYS_FATAL → Launcher/SystemUI crash loop
+# and black screen after bootanim. Force full redraws instead.
+debug.hwui.use_partial_updates=false
+debug.hwui.use_buffer_age=false
+
+# No usable Codec2 AIDL InputSurface (needs prop>0 + WITH_C2_INPUT_SURFACE). Use
+# AidlGraphicBufferSource fallback in CCodec (default -1). Scrcpy also needs shell
+# ion sepolicy — lineage libion + bringup.te extras.
+debug.stagefright.c2inputsurface=-1
+
+# Prefer 64-bit zygote only (also set in vendor/default.prop).
+ro.zygote=zygote64
+
+# AOSP FMRadio libfmjni (ro.fm.*) — without these lband/hband stay 0 and
+# powerUp fails (-ERR_INVALID_PARA). chip 0x6635 = 26165.
+ro.fm.chip=26165
+ro.fm.band=1
+ro.fm.low_band=875
+ro.fm.high_band=1080
+ro.fm.seek_space=1
+ro.fm.max_scan_num=0
+ro.fm.seek_lev=0
+ro.fm.scan_sort=0
+# Accdet 插孔检测不稳（假拔出/假插入）；FM 天线检测改走内置天线，
+# 不再依赖 isWiredHeadsetOn()，避免「插着耳机却提示没有」。
+ro.vendor.builtin_fm_antenna_support=1
+
+# Bring-up USB: stay on plain adb. Do NOT auto-flip to mtp,adb on
+# boot_completed (gadget disappeared from host lsusb). Enable MTP from
+# the USB notification when needed.
+ro.adb.secure=0
+persist.sys.usb.config=adb
+sys.usb.controller=musb-hdrc
+# MTK BT firmware open can take ~5s; A17 stack default HCI wait is 3s.
+bluetooth.hardware.degraded_performance_mode.enabled=true
+# A17 BluetoothProperties: unset → orElse(false). Without these only GATT/ASHA
+# come up; A2DP/HFP stay "Source State: Disabled" and pairing has no audio.
+bluetooth.device.class_of_device=90,2,12
+bluetooth.profile.a2dp.source.enabled=true
+bluetooth.profile.avrcp.target.enabled=true
+bluetooth.profile.gatt.enabled=true
+bluetooth.profile.hfp.ag.enabled=true
+bluetooth.profile.hid.device.enabled=true
+bluetooth.profile.hid.host.enabled=true
+bluetooth.profile.map.server.enabled=true
+bluetooth.profile.opp.enabled=true
+bluetooth.profile.pan.nap.enabled=true
+bluetooth.profile.pan.panu.enabled=true
+bluetooth.profile.pbap.server.enabled=true
+# LE Audio / ASHA: keep off until HW path validated (ASHA was the only extra
+# profile that defaulted on and crowded the UI).
+bluetooth.profile.asha.central.enabled=false
+bluetooth.profile.bap.unicast.client.enabled=false
+bluetooth.profile.bap.broadcast.assist.enabled=false
+bluetooth.profile.bas.client.enabled=false
+bluetooth.profile.csip.set_coordinator.enabled=false
+bluetooth.profile.hap.client.enabled=false
+bluetooth.profile.mcp.server.enabled=false
+bluetooth.profile.vcp.controller.enabled=false
+# Recovery gadget IDs (bootable/recovery/etc/init.rc writes 0x${vid}/0x${pid})
+ro.recovery.usb.vid=18D1
+ro.recovery.usb.adb.pid=4EE2
+ro.recovery.usb.fastboot.pid=4EE0

@@ -1,0 +1,10 @@
+<!-- NFC first-enable: keep INfc in odm manifest; disable ALL SecureElement
+     instances so NfcService/com.android.se cannot lazy-storm hwservicemanager.
+     Vendor DEVICE_MANIFEST_FILE override alone is not enough — odm manifest
+     is merged later and stock odm re-declares SIM1/eSE2. -->
+<manifest version="1.0" type="device">
+    <hal format="hidl" override="true">
+        <name>android.hardware.secure_element</name>
+        <transport>hwbinder</transport>
+    </hal>
+</manifest>

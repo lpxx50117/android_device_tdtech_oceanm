@@ -1,0 +1,20 @@
+type mtkradioex_bridge, domain;
+type mtkradioex_bridge_exec, exec_type, file_type, vendor_file_type;
+type mtkradioex_hwservice, hwservice_manager_type;
+
+init_daemon_domain(mtkradioex_bridge)
+hwbinder_use(mtkradioex_bridge)
+
+add_hwservice(mtkradioex_bridge, mtkradioex_hwservice)
+allow radio mtkradioex_hwservice:hwservice_manager find;
+binder_call(radio, mtkradioex_bridge)
+binder_call(mtkradioex_bridge, radio)
+binder_call(mtkradioex_bridge, rild)
+binder_call(rild, mtkradioex_bridge)
+
+get_prop(radio, vendor_mtk_ims_prop)
+get_prop(shell, vendor_mtk_ims_prop)
+set_prop(rild, vendor_mtk_ims_prop)
+set_prop(vendor_init, vendor_mtk_ims_prop)
+
+permissive mtkradioex_bridge;

@@ -1,0 +1,5 @@
+# Stock MTK GNSS HAL — needs IGnss in VINTF (manifest_bt_gnss_oceanm.xml).
+service gnss_service /vendor/bin/hw/android.hardware.gnss@2.0-service-mediatek
+    class hal
+    user system
+    group system gps

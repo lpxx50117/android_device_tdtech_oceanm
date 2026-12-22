@@ -1,0 +1,59 @@
+diff --git a/connectivity/conninfra_loader/Android.bp b/connectivity/conninfra_loader/Android.bp
+index bca8a73..7cc94bc 100644
+--- a/connectivity/conninfra_loader/Android.bp
++++ b/connectivity/conninfra_loader/Android.bp
+@@ -3,6 +3,9 @@
+ // SPDX-License-Identifier: Apache-2.0
+ //
+ 
++soong_namespace {
++}
++
+ cc_binary {
+     name: "conninfra_loader",
+     srcs: ["main.cpp"],
+diff --git a/interfaces/hardware/lbs/1.0/Android.bp b/interfaces/hardware/lbs/1.0/Android.bp
+index 334cb3d..14e80f5 100644
+--- a/interfaces/hardware/lbs/1.0/Android.bp
++++ b/interfaces/hardware/lbs/1.0/Android.bp
+@@ -2,6 +2,10 @@
+ 
+ // FIXME: HIDL is deprecated in Android. Use AIDL instead!
+ 
++soong_namespace {
++    imports: ["hardware/mediatek"],
++}
++
+ hidl_interface {
+     name: "vendor.mediatek.hardware.lbs@1.0",
+     root: "vendor.mediatek.hardware",
+diff --git a/interfaces/hardware/log/1.0/Android.bp b/interfaces/hardware/log/1.0/Android.bp
+index 5024e0b..9f32cb8 100644
+--- a/interfaces/hardware/log/1.0/Android.bp
++++ b/interfaces/hardware/log/1.0/Android.bp
+@@ -2,6 +2,10 @@
+ 
+ // FIXME: HIDL is deprecated in Android. Use AIDL instead!
+ 
++soong_namespace {
++    imports: ["hardware/mediatek"],
++}
++
+ hidl_interface {
+     name: "vendor.mediatek.hardware.log@1.0",
+     root: "vendor.mediatek.hardware",
+diff --git a/interfaces/hardware/netdagent/1.0/Android.bp b/interfaces/hardware/netdagent/1.0/Android.bp
+index 46d4be8..0c377e5 100644
+--- a/interfaces/hardware/netdagent/1.0/Android.bp
++++ b/interfaces/hardware/netdagent/1.0/Android.bp
+@@ -2,6 +2,10 @@
+ 
+ // FIXME: HIDL is deprecated in Android. Use AIDL instead!
+ 
++soong_namespace {
++    imports: ["hardware/mediatek"],
++}
++
+ hidl_interface {
+     name: "vendor.mediatek.hardware.netdagent@1.0",
+     root: "vendor.mediatek.hardware",

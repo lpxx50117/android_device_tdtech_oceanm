@@ -1,0 +1,82 @@
+diff --git a/etc/init.rc b/etc/init.rc
+index 0475b38..a87545c 100644
+--- a/etc/init.rc
++++ b/etc/init.rc
+@@ -190,31 +190,53 @@ on property:sys.usb.config=fastboot && property:sys.usb.configfs=0
+     setprop sys.usb.state ${sys.usb.config}
+ 
+ # Configfs triggers
++# OceanM/MT6885 musb-hdrc: writing UDC "none" often kills the gadget permanently
++# until reboot. Always re-force musb after unbind, and before every bind.
+ on property:sys.usb.config=none && property:sys.usb.configfs=1
+     write /config/usb_gadget/g1/UDC "none"
+     stop adbd
+     stop fastbootd
+     setprop sys.usb.ffs.ready 0
+     rm /config/usb_gadget/g1/configs/b.1/f1
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
+     setprop sys.usb.state ${sys.usb.config}
+ 
+ on property:sys.usb.config=sideload && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
++    write /config/usb_gadget/g1/UDC "none"
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
+     write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.adb.pid}
+     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
++    rm /config/usb_gadget/g1/configs/b.1/f1
+     symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+     write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+     setprop sys.usb.state ${sys.usb.config}
+ 
+ on property:sys.usb.config=adb && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
++    write /config/usb_gadget/g1/UDC "none"
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
+     write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.adb.pid}
+     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
++    rm /config/usb_gadget/g1/configs/b.1/f1
+     symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+     write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+     setprop sys.usb.state ${sys.usb.config}
+ 
+ on property:sys.usb.config=fastboot && property:sys.usb.ffs.ready=1 && property:sys.usb.configfs=1
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
++    write /config/usb_gadget/g1/UDC "none"
++    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
++    write /sys/module/musb_hdrc/parameters/mu3d_force_on 1
+     write /config/usb_gadget/g1/idProduct 0x${ro.recovery.usb.fastboot.pid}
+     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "fastboot"
++    rm /config/usb_gadget/g1/configs/b.1/f1
+     symlink /config/usb_gadget/g1/functions/ffs.fastboot /config/usb_gadget/g1/configs/b.1/f1
+     write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+     setprop sys.usb.state ${sys.usb.config}
+diff --git a/recovery_main.cpp b/recovery_main.cpp
+index 3dc4c40..85cc80b 100644
+--- a/recovery_main.cpp
++++ b/recovery_main.cpp
+@@ -544,10 +544,15 @@ int main(int argc, char** argv) {
+       device->PreRecovery();
+     }
+     if (usb_config != usb_state) {
+-      if (!SetUsbConfig("none")) {
+-        LOG(ERROR) << "Failed to clear USB config";
+-      }
+-      if (!SetUsbConfig(usb_config)) {
++      // Skip the intermediate "none" step when possible. On MT6885/Huawei musb,
++      // sys.usb.config=none writes UDC "none" and the gadget often never
++      // re-enumerates — fastbootd then shows a black screen with no USB.
++      // init.rc still unbinds/rebinds safely inside the target config trigger.
++      if (usb_state != "none" && usb_config == "none") {
++        if (!SetUsbConfig("none")) {
++          LOG(ERROR) << "Failed to clear USB config";
++        }
++      } else if (!SetUsbConfig(usb_config)) {
+         LOG(ERROR) << "Failed to set USB config to " << usb_config;
+       }
+     }

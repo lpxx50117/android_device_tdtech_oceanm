@@ -1,0 +1,13 @@
+// mnld is 32-bit and DT_NEEDs sensorservice@1.0 (+ sensors@1.0). Those HIDL
+// stubs normally land in system/ only; vendor linker namespace cannot see them.
+cc_binary {
+    name: "oceanm_mnld_hidl_deps",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["main.cpp"],
+    shared_libs: [
+        "android.frameworks.sensorservice@1.0",
+        "android.hardware.sensors@1.0",
+        "liblog",
+    ],
+}

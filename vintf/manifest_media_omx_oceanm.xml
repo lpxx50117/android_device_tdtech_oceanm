@@ -1,0 +1,20 @@
+<!-- Stock A10 media.omx — required so IOmx/IOmxStore can registerAsService.
+     Without this, hwservicemanager rejects registration and MediaCodecList
+     only sees software C2 (no OMX.MTK.* hardware codecs). -->
+<manifest version="1.0" type="device">
+    <hal format="hidl">
+        <name>android.hardware.media.omx</name>
+        <transport>hwbinder</transport>
+        <version>1.0</version>
+        <interface>
+            <name>IOmx</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>IOmxStore</name>
+            <instance>default</instance>
+        </interface>
+        <fqname>@1.0::IOmx/default</fqname>
+        <fqname>@1.0::IOmxStore/default</fqname>
+    </hal>
+</manifest>

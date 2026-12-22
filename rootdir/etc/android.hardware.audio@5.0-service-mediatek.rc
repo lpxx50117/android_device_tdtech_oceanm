@@ -1,0 +1,8 @@
+# Disabled: OEM audio@5.0 not in our VINTF; claiming IDevicesFactory/default
+# races AOSP audio.service (@7.1) and leaves AudioFlinger without a HAL.
+service vendor.audio-hal-2-0 /vendor/bin/hw/android.hardware.audio@5.0-service-mediatek
+    class hal
+    user audioserver
+    group audio
+    disabled
+    oneshot

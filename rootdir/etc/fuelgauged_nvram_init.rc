@@ -1,0 +1,10 @@
+# Override stock: wrap binary so Basename(string) compat is always preloaded.
+service fuelgauged_nvram /vendor/bin/oceanm_fuelgauged_nvram.sh
+    class main
+    user system
+    group system
+    oneshot
+    disabled
+
+on early-boot
+    start fuelgauged_nvram

@@ -1,0 +1,32 @@
+# Unique RC + also installed as init.cccimdinit.rc (stock COPY uniquify otherwise wins).
+# GSM-working: class core + Basename wrap. Do NOT bake dual-NR raf*/EDSDA.
+on post-fs-data
+    mkdir /mnt/vendor/nvdata/md  0770 root system
+    mkdir /mnt/vendor/nvdata/md3  0770 root system
+    mkdir /data/vendor/md3 0770 root system
+    chown radio radio /sys/kernel/ccci/boot
+    mkdir /data/vendor/ccci_cfg 0770 system radio
+    restorecon /data/vendor/ccci_cfg
+    restorecon /vendor/bin/oceanm_ccci_mdinit.sh
+    restorecon /vendor/bin/hw/mtkfusionrild
+    restorecon /dev/ccci_md1_sta
+    restorecon /dev/ccci_mdx_sta
+
+service ccci_mdinit /vendor/bin/oceanm_ccci_mdinit.sh 0
+    user system
+    group radio system
+    class core
+    oneshot
+    override
+
+service ccci3_mdinit /vendor/bin/oceanm_ccci_mdinit.sh 2
+    user system
+    group radio system
+    class core
+    oneshot
+    override
+
+on property:vendor.service.nvram_init=Ready
+    start ccci_mdinit
+    start vendor.ccci_fsd
+    start vendor.ccci_rpcd

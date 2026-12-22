@@ -1,0 +1,4 @@
+# Physical volume/power on mtk-kpd (event1). WAKE so power re-lights after off.
+key 114   VOLUME_DOWN
+key 115   VOLUME_UP
+key 116   POWER         WAKE

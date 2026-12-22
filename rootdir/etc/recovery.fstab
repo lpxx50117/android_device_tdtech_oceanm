@@ -1,0 +1,52 @@
+# OceanM recovery.fstab — Magisk zip + LOS zip (EMUI12 / LOS24)
+# EMUI system/vendor/odm/cust/hw_product are LOGICAL inside super — they never
+# appear as physical /dev/block/by-name/system until mapped (needs
+# ro.boot.dynamic_partitions + logical fstab entries).
+
+# --- Physical partitions (Magisk / updater) ---
+/dev/block/by-name/boot                     /boot              emmc   defaults        defaults
+/dev/block/by-name/ramdisk                  /ramdisk           emmc   defaults        defaults
+/dev/block/by-name/recovery                 /recovery          emmc   defaults        defaults
+/dev/block/by-name/recovery_ramdisk         /recovery_ramdisk  emmc   defaults        defaults
+/dev/block/by-name/recovery_vendor          /recovery_vendor   emmc   defaults        defaults
+/dev/block/by-name/recovery_vbmeta          /recovery_vbmeta   emmc   defaults        defaults
+/dev/block/by-name/vbmeta                   /vbmeta            emmc   defaults        defaults
+/dev/block/by-name/vbmeta_system            /vbmeta_system     emmc   defaults        defaults
+/dev/block/by-name/vbmeta_vendor            /vbmeta_vendor     emmc   defaults        defaults
+/dev/block/by-name/vbmeta_odm               /vbmeta_odm        emmc   defaults        defaults
+/dev/block/by-name/vbmeta_cust              /vbmeta_cust       emmc   defaults        defaults
+/dev/block/by-name/vbmeta_hw_product        /vbmeta_hw_product emmc   defaults        defaults
+/dev/block/by-name/dtbo                     /dtbo              emmc   defaults        defaults
+/dev/block/by-name/super                    /super             emmc   defaults        defaults
+/dev/block/by-name/misc                     /misc              emmc   defaults        defaults
+/dev/block/bootdevice/by-name/boot            /boot              emmc   defaults        defaults
+/dev/block/bootdevice/by-name/ramdisk         /ramdisk           emmc   defaults        defaults
+/dev/block/bootdevice/by-name/vbmeta          /vbmeta            emmc   defaults        defaults
+/dev/block/bootdevice/by-name/super           /super             emmc   defaults        defaults
+
+# --- Writable ---
+/dev/block/by-name/cache                    /cache             ext4   defaults        defaults
+/dev/block/by-name/userdata                 /data              f2fs   defaults        defaults
+/dev/block/by-name/metadata                 /metadata          ext4   defaults        defaults
+/dev/block/by-name/log                      /log               ext4   defaults        defaults
+/dev/block/bootdevice/by-name/cache           /cache             ext4   defaults        defaults
+/dev/block/bootdevice/by-name/userdata        /data              f2fs   defaults        defaults
+/dev/block/bootdevice/by-name/metadata        /metadata          ext4   defaults        defaults
+
+# --- Logical volumes in super (name, not /dev path). EMUI=erofs, LOS=ext4 ---
+system      /system      erofs  ro                wait,logical
+system      /system      ext4   ro                wait,logical
+vendor      /vendor      erofs  ro                wait,logical
+vendor      /vendor      ext4   ro                wait,logical
+odm         /odm         erofs  ro                wait,logical
+odm         /odm         ext4   ro                wait,logical
+cust        /cust        erofs  ro                wait,logical
+cust        /cust        ext4   ro                wait,logical
+hw_product  /hw_product  erofs  ro                wait,logical
+hw_product  /hw_product  ext4   ro                wait,logical
+
+# LOS-only logical names (ignored if absent in EMUI super)
+system_ext  /system_ext  ext4   ro                wait,logical
+product     /product     ext4   ro                wait,logical
+
+/dev/block/mmcblk1p1                        /sdcard            vfat   defaults        defaults

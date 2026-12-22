@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OceanM: stock camkit XMLs were never in proprietary extract.
+     Empty list avoids CamKitXml FILE_NOT_FOUND; sensor params come from
+     product SO (libOcean / CameraProductSoMgr). FillXmlParamToList is
+     also patched to no-op in libcameracustom.so (null-list SEGV). -->
+<CameraModuleList>
+</CameraModuleList>

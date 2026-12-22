@@ -1,0 +1,78 @@
+// MTK MD logger stack from OceanM EMUI12 system image.
+// Needed for CellularPro / NSG (emdlogger waits for a partner client).
+// Stock dump has emdlogger1 + companion libs; no separate mdlogger binary.
+
+cc_prebuilt_binary {
+    name: "emdlogger",
+    stem: "emdlogger1",
+    system_ext_specific: true,
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+    srcs: ["bin/emdlogger1"],
+    shared_libs: [
+        "libcutils",
+        "libselinux",
+        "liblog",
+        "libc++",
+    ],
+    required: [
+        "libccci_util_sys",
+        "libmdloggerrecycle",
+    ],
+    init_rc: ["etc/init/emdlogger.rc"],
+}
+
+cc_prebuilt_library_shared {
+    name: "libccci_util_sys",
+    system_ext_specific: true,
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: ["lib64/libccci_util_sys.so"],
+        },
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libmdloggerrecycle",
+    system_ext_specific: true,
+    compile_multilib: "64",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: ["lib64/libmdloggerrecycle.so"],
+        },
+    },
+}
+
+android_app_import {
+    name: "DebugLoggerUI",
+    owner: "mediatek",
+    apk: "app/DebugLoggerUI/DebugLoggerUI.apk",
+    // Prebuilt signed APK; targetSdk>=30 requires preprocessed.
+    presigned: true,
+    preprocessed: true,
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: false,
+    },
+    required: ["initial-package-stopped-states-DebugLoggerUI"],
+}
+
+prebuilt_etc {
+    name: "initial-package-stopped-states-DebugLoggerUI",
+    system_ext_specific: true,
+    sub_dir: "sysconfig",
+    src: "etc/sysconfig/initial-package-stopped-states-DebugLoggerUI.xml",
+    filename_from_src: true,
+}

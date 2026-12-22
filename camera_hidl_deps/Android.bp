@@ -1,0 +1,31 @@
+// Force vendor copies of Camera HIDL stubs so stock camerahalserver /
+// provider@2.4-impl-mediatek (vendor linker namespace) can dlopen them.
+// A17 often lands these only as system/static; vendor bins still DT_NEED
+// the shared .so names from the A10 stack.
+cc_binary {
+    name: "oceanm_camera_hidl_deps",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["main.cpp"],
+    shared_libs: [
+        "android.hardware.camera.common@1.0",
+        "android.hardware.camera.device@1.0",
+        "android.hardware.camera.device@3.2",
+        // provider@2.4-impl-mediatek / libcam.halsensor also DT_NEED 3.3–3.5;
+        // without vendor copies, passthrough dlopen fails after 3.2 resolves.
+        "android.hardware.camera.device@3.3",
+        "android.hardware.camera.device@3.4",
+        "android.hardware.camera.device@3.5",
+        "android.hardware.camera.provider@2.4",
+        // libcamera_resource_pool → libexif (system-only unless pulled here).
+        "libexif",
+        // libcam.hal3a / vendor.mediatek.hardware.power need these in the
+        // vendor linker namespace (system/lib64 alone is invisible).
+        "android.hardware.power@1.0",
+        "android.hardware.power@1.1",
+        "android.hardware.power@1.2",
+        "android.hardware.power@1.3",
+        "android.frameworks.sensorservice@1.0",
+        "liblog",
+    ],
+}

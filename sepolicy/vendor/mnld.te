@@ -1,0 +1,21 @@
+# MTK mnld (GPS daemon). Oceanm does not pull full mediatek sepolicy_vndr;
+# without this, /vendor/bin/mnld stays vendor_file → init refuses start.
+type mnld, domain;
+type mnld_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(mnld)
+net_domain(mnld)
+
+# init.connectivity.rc: `socket mnld stream 660 gps system`
+allow init mnld_socket:sock_file create_file_perms;
+allow mnld mnld_socket:sock_file rw_file_perms;
+allow mnld mnld:unix_stream_socket { create_socket_perms_no_ioctl listen accept };
+
+# Reply path for abstract dgram (mnl2hal) back to the GNSS HAL.
+allow mnld hal_gnss_default:unix_dgram_socket sendto;
+
+# wake_lock/unlock while searching (seen as audit even when permissive).
+allow mnld sysfs_wake_lock:file rw_file_perms;
+
+# Bring-up: permissive until remaining nvram/agpsd/gps char-dev denials mapped.
+permissive mnld;

@@ -1,0 +1,8 @@
+# Bring-up: replace platform odsign (cannot link libstatspull before statsd).
+service odsign /system/bin/sh /system_ext/etc/oceanm_odsign_stub.sh
+    class core
+    user root
+    group system
+    disabled
+    oneshot
+    override

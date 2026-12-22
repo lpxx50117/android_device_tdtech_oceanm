@@ -1,0 +1,17 @@
+# MTK CCCI file system daemon — MD NVRAM / FS proxy for modem.
+
+type ccci_fsd, domain;
+type ccci_fsd_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(ccci_fsd)
+
+allow ccci_fsd ccci_device:chr_file rw_file_perms;
+allow ccci_fsd vendor_file:dir r_dir_perms;
+allow ccci_fsd vendor_file:file r_file_perms;
+allow ccci_fsd vendor_data_file:dir create_dir_perms;
+allow ccci_fsd vendor_data_file:file create_file_perms;
+allow ccci_fsd mnt_vendor_file:dir create_dir_perms;
+allow ccci_fsd mnt_vendor_file:file create_file_perms;
+allow ccci_fsd block_device:blk_file rw_file_perms;
+
+permissive ccci_fsd;

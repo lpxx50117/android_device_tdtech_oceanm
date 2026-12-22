@@ -1,0 +1,40 @@
+# Match device/mediatek/sepolicy_vndr naming; keep local until full MTK sepolicy.
+vendor.usb.                 u:object_r:vendor_usb_prop:s0
+persist.vendor.usb.         u:object_r:vendor_usb_prop:s0
+vendor.get_usb_             u:object_r:vendor_usb_prop:s0
+vendor.set_usb_             u:object_r:vendor_usb_prop:s0
+vendor.set_p_usb_           u:object_r:vendor_usb_prop:s0
+vendor.get_p_usb_           u:object_r:vendor_usb_prop:s0
+
+vendor.connsys.             u:object_r:vendor_mtk_wmt_prop:s0
+persist.vendor.connsys.     u:object_r:vendor_mtk_wmt_prop:s0
+
+# Huawei THP aptouch_daemon props (odm.thp.* / vendor.thp.*)
+odm.thp.                    u:object_r:aptouch_daemon_prop:s0
+persist.odm.thp.            u:object_r:aptouch_daemon_prop:s0
+vendor.thp.                 u:object_r:aptouch_daemon_prop:s0
+persist.vendor.thp.         u:object_r:aptouch_daemon_prop:s0
+
+# MTK RIL / modem bring-up
+vendor.ril.                 u:object_r:vendor_radio_prop:s0
+persist.vendor.ril.         u:object_r:vendor_radio_prop:s0
+ro.vendor.ril.              u:object_r:vendor_radio_prop:s0
+vendor.service.nvram_init   u:object_r:vendor_radio_prop:s0
+vendor.ril.mtk              u:object_r:vendor_radio_prop:s0
+vendor.ril.active.md        u:object_r:vendor_radio_prop:s0
+vendor.ril.mux.             u:object_r:vendor_radio_prop:s0
+vendor.ril.muxreport        u:object_r:vendor_radio_prop:s0
+
+# MTK IMS / VoLTE props (public so radio/com.mediatek.ims can read)
+ro.vendor.md_auto_setup_ims u:object_r:vendor_mtk_ims_prop:s0
+ro.vendor.md_mims_support   u:object_r:vendor_mtk_ims_prop:s0
+ro.vendor.vodata_support    u:object_r:vendor_mtk_ims_prop:s0
+ro.vendor.mtk_              u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.ims_         u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.mims_        u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.volte_       u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.vilte_       u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.mtk.         u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.mtk_         u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.radio.       u:object_r:vendor_mtk_ims_prop:s0
+persist.vendor.operator.    u:object_r:vendor_mtk_ims_prop:s0

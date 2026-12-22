@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardware_info_category_title">硬件信息</string>
+    <string name="hardware_info_total_memory">运行内存</string>
+    <string name="hardware_info_total_storage">机身存储</string>
+    <string name="hardware_info_soc">处理器</string>
+</resources>

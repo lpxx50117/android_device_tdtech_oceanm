@@ -1,0 +1,24 @@
+diff --git a/services/gpuservice/gpumem/GpuMem.cpp b/services/gpuservice/gpumem/GpuMem.cpp
+index d0783df..006bb24 100644
+--- a/services/gpuservice/gpumem/GpuMem.cpp
++++ b/services/gpuservice/gpumem/GpuMem.cpp
+@@ -65,12 +65,14 @@ void GpuMem::initialize() {
+         sleep(1);
+     }
+ 
+-    // Use the read-only wrapper BpfMapRO to properly retrieve the read-only map.
++    // Prefer init() over the path ctor: missing gpuMem maps must not abort via
++    // BpfMapRO::abortOnMismatch on kernels without the gpuMem BPF program.
+     errno = 0;
+-    auto map = bpf::BpfMapRO<uint64_t, uint64_t>(kGpuMemTotalMapPath);
+-    if (!map.isValid()) {
+-        ALOGE("Failed to create bpf map from %s [%d(%s)]", kGpuMemTotalMapPath, errno,
+-              strerror(errno));
++    bpf::BpfMapRO<uint64_t, uint64_t> map;
++    auto initRes = map.init(kGpuMemTotalMapPath);
++    if (!initRes.ok()) {
++        ALOGE("M40: continuing without GPU mem BPF map %s: %s", kGpuMemTotalMapPath,
++              initRes.error().message().c_str());
+         return;
+     }
+     setGpuMemTotalMap(map);

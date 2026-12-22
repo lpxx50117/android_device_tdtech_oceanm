@@ -1,0 +1,53 @@
+# Device-tree override of stock vendor init.manufacture.rc (LOS bring-up).
+# Stock marks oeminfo_nvm as critical with seclabel u:r:oeminfo_nvm:s0; that
+# domain is absent in Lineage policy → setexeccon EINVAL → service dies →
+# "critical process exited 4 times" → InitFatalReboot splash loop.
+
+on early-init
+
+on init
+
+on early-fs
+    wait /dev/block/by-name/oeminfo
+
+on fs
+    restorecon /sys/class/leds/red/brightness
+    restorecon /sys/class/leds/green/brightness
+    restorecon /sys/class/leds/blue/brightness
+    restorecon /sys/class/leds/torch_front/brightness
+    restorecon /sys/class/leds/torch/brightness
+    restorecon /sys/class/leds/lcd_backlight0/brightness
+
+on post-fs
+
+on post-fs-data
+
+on early-boot
+
+on boot
+
+service atcmdserver /vendor/bin/atcmdserver
+    class main
+    group root system nfc graphics audio camera media radio
+    disabled
+
+service oeminfo_nvm /vendor/bin/oeminfo_nvm_server
+    class core
+    group system readproc root
+    disabled
+    ioprio rt 4
+
+service diagserver /vendor/bin/diagserver
+    class main
+    user root
+    group root system radio
+    disabled
+
+service fcs /vendor/bin/fcs
+    class main
+    disabled
+
+service multichannel /vendor/bin/multichannel
+    class main
+    group root system radio graphics
+    disabled

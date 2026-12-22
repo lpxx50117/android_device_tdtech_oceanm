@@ -1,0 +1,18 @@
+diff --git a/libc/bionic/spawn.cpp b/libc/bionic/spawn.cpp
+index f1b8eb0..cc72b87 100644
+--- a/libc/bionic/spawn.cpp
++++ b/libc/bionic/spawn.cpp
+@@ -153,8 +153,11 @@ static void ApplyAttrs(short flags, const posix_spawnattr_t* attr) {
+   }
+ 
+   if ((flags & POSIX_SPAWN_CLOEXEC_DEFAULT) != 0) {
+-    // mark all open fds except stdin/out/err as close-on-exec
+-    if (close_range(3, ~0U, CLOSE_RANGE_CLOEXEC)) _exit(127);
++    // Mark all open fds except stdin/out/err as close-on-exec.
++    // close_range(2) arrived in Linux 5.9; kernels such as 4.14 return ENOSYS.
++    // Under vfork we cannot safely fall back to /proc scanning, so treat ENOSYS
++    // as best-effort: keep inherited fds rather than aborting the child with 127.
++    if (close_range(3, ~0U, CLOSE_RANGE_CLOEXEC) != 0 && errno != ENOSYS) _exit(127);
+   }
+ }
+ 

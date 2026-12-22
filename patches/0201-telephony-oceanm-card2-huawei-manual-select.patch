@@ -1,0 +1,413 @@
+From: oceanm bring-up <oceanm@local>
+Subject: telephony: OceanM card2 boot select + Huawei manual PLMN/RAN
+
+OceanM / LOS24 tree-outside change. Device tree remains under device/tdtech/oceanm.
+Apply against: frameworks/opt/telephony.
+
+
+diff --git a/src/java/com/android/internal/telephony/RadioNetworkProxy.java b/src/java/com/android/internal/telephony/RadioNetworkProxy.java
+--- a/src/java/com/android/internal/telephony/RadioNetworkProxy.java
++++ b/src/java/com/android/internal/telephony/RadioNetworkProxy.java
+@@ -525,7 +525,44 @@
+             ((android.hardware.radio.V1_5.IRadio) mRadioProxy).setNetworkSelectionModeManual_1_5(
+                     serial, operatorNumeric, RILUtils.convertToHalRadioAccessNetworks(ran));
+         } else {
+-            mRadioProxy.setNetworkSelectionModeManual(serial, operatorNumeric);
++            mRadioProxy.setNetworkSelectionModeManual(serial,
++                    huaweiManualSelectOperator(operatorNumeric, ran));
++        }
++    }
++
++    /**
++     * Huawei HIDL @1.4 drops {@code ran} and its RIL rejects a bare PLMN.
++     * {@code RequestSetNetworkSelectionManualHw} requires {@code PLMN,AcT}.
++     * AcT is the 3GPP COPS digit: 0 GERAN, 2 UTRAN, 7 EUTRAN. A non-digit
++     * second token still satisfies the parser and selects without AcT.
++     */
++    private String huaweiManualSelectOperator(String operatorNumeric, int ran) {
++        if (operatorNumeric == null || operatorNumeric.isEmpty()
++                || operatorNumeric.indexOf(',') >= 0) {
++            return operatorNumeric;
++        }
++        if (!android.os.SystemProperties.getBoolean(
++                "ro.telephony.oceanm.huawei_manual_select", false)) {
++            return operatorNumeric;
++        }
++        Rlog.d(TAG, "Huawei manual select payload " + operatorNumeric + ","
++                + huaweiManualSelectAct(ran) + " ran=" + ran);
++        return operatorNumeric + "," + huaweiManualSelectAct(ran);
++    }
++
++    private static String huaweiManualSelectAct(int ran) {
++        switch (ran) {
++            case AccessNetworkConstants.AccessNetworkType.GERAN:
++                return "0";
++            case AccessNetworkConstants.AccessNetworkType.UTRAN:
++                return "2";
++            case AccessNetworkConstants.AccessNetworkType.EUTRAN:
++            case AccessNetworkConstants.AccessNetworkType.UNKNOWN:
++                // Saved manual selection restores the PLMN and drops ran.
++                // OceanM's roaming attach that needs a manual select is LTE.
++                return "7";
++            default:
++                return "x";
+         }
+     }
+ 
+diff --git a/src/java/com/android/internal/telephony/Phone.java b/src/java/com/android/internal/telephony/Phone.java
+--- a/src/java/com/android/internal/telephony/Phone.java
++++ b/src/java/com/android/internal/telephony/Phone.java
+@@ -171,6 +171,8 @@
+     public static final String NETWORK_SELECTION_NAME_KEY = "network_selection_name_key";
+     // Key used to read and write the saved network selection operator short name
+     public static final String NETWORK_SELECTION_SHORT_KEY = "network_selection_short_key";
++    // Saved radio access network for the manual selection. Restore used to drop it.
++    public static final String NETWORK_SELECTION_RAN_KEY = "network_selection_ran_key";
+ 
+ 
+     // Key used to read/write "disable data connection on boot" pref (used for testing)
+@@ -321,6 +323,7 @@
+         public String operatorNumeric;
+         public String operatorAlphaLong;
+         public String operatorAlphaShort;
++        public int operatorRan = AccessNetworkConstants.AccessNetworkType.UNKNOWN;
+     }
+ 
+     public static class SilentRedialParam {
+@@ -1515,6 +1518,20 @@
+                     // already confirmed to be in automatic mode - don't resend
+                     doAutomatic = false;
+                 }
++                    // OceanM card 2 can stay out of service while the modem still
++                    // reports automatic selection and has stopped searching.
++                    // Resend automatic selection so the modem searches again.
++                    if (SystemProperties.getBoolean(
++                            "ro.telephony.oceanm.force_auto_select", false)
++                            && getPhoneId() == 1) {
++                        ServiceStateTracker sst = getServiceStateTracker();
++                        ServiceState ss = sst != null ? sst.getServiceState() : null;
++                        if (ss == null
++                                || ss.getVoiceRegState() != ServiceState.STATE_IN_SERVICE) {
++                            doAutomatic = true;
++                            Rlog.d(mLogTag, "oceanm resend automatic selection while out of service");
++                        }
++                    }
+             } catch (Exception e) {
+                 // send the setting on error
+             }
+@@ -1586,6 +1603,7 @@
+         nsm.operatorNumeric = network.getOperatorNumeric();
+         nsm.operatorAlphaLong = network.getOperatorAlphaLong();
+         nsm.operatorAlphaShort = network.getOperatorAlphaShort();
++        nsm.operatorRan = network.getRan();
+ 
+         Message msg = obtainMessage(EVENT_SET_NETWORK_MANUAL_COMPLETE, nsm);
+         mCi.setNetworkSelectionModeManual(network.getOperatorNumeric(), network.getRan(), msg);
+@@ -1627,6 +1645,9 @@
+             editor.putString(NETWORK_SELECTION_SHORT_KEY + subId, nsm.operatorAlphaShort);
+ 
+             // commit and log the result.
++            editor.putInt(NETWORK_SELECTION_RAN_KEY + subId, nsm.operatorRan);
++
++            // commit and log the result.
+             if (!editor.commit()) {
+                 Rlog.e(mLogTag, "failed to commit network selection preference");
+             }
+@@ -1676,7 +1697,9 @@
+         String numeric = sp.getString(NETWORK_SELECTION_KEY + getSubId(), "");
+         String name = sp.getString(NETWORK_SELECTION_NAME_KEY + getSubId(), "");
+         String shrt = sp.getString(NETWORK_SELECTION_SHORT_KEY + getSubId(), "");
+-        return new OperatorInfo(name, shrt, numeric);
++        int ran = sp.getInt(NETWORK_SELECTION_RAN_KEY + getSubId(),
++                AccessNetworkConstants.AccessNetworkType.UNKNOWN);
++        return new OperatorInfo(name, shrt, numeric, ran);
+     }
+ 
+     /**
+@@ -1687,7 +1710,8 @@
+         PreferenceManager.getDefaultSharedPreferences(getContext()).edit().
+                 remove(NETWORK_SELECTION_KEY + getSubId()).
+                 remove(NETWORK_SELECTION_NAME_KEY + getSubId()).
+-                remove(NETWORK_SELECTION_SHORT_KEY + getSubId()).commit();
++                remove(NETWORK_SELECTION_SHORT_KEY + getSubId()).
++                remove(NETWORK_SELECTION_RAN_KEY + getSubId()).commit();
+     }
+ 
+     /**
+diff --git a/src/java/com/android/internal/telephony/ServiceStateTracker.java b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+--- a/src/java/com/android/internal/telephony/ServiceStateTracker.java
++++ b/src/java/com/android/internal/telephony/ServiceStateTracker.java
+@@ -2862,6 +2862,7 @@
+     }
+ 
+     private void pollStateDone() {
++        OceanmCard2BootSelect.maybeRecover(this);
+ 
+         if (TelephonyUtils.IS_DEBUGGABLE
+                 && SystemProperties.getBoolean(PROP_FORCE_ROAMING, false)) {
+diff --git a/src/java/com/android/internal/telephony/OceanmCard2BootSelect.java b/src/java/com/android/internal/telephony/OceanmCard2BootSelect.java
+new file mode 100644
+--- /dev/null
++++ b/src/java/com/android/internal/telephony/OceanmCard2BootSelect.java
+@@ -0,0 +1,261 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.internal.telephony;
++
++import android.os.AsyncResult;
++import android.os.Handler;
++import android.os.Message;
++import android.os.SystemClock;
++import android.os.SystemProperties;
++import android.telephony.AccessNetworkConstants;
++import android.telephony.Rlog;
++import android.telephony.ServiceState;
++import android.text.TextUtils;
++
++/**
++ * OceanM card 2 can finish boot out of service while the modem still reports
++ * automatic selection. A phone-1 radio cycle followed by a Huawei LTE select of
++ * the PLMN the modem is already showing restores registration. The select is
++ * not persisted. A failed select, a radio that is still off, an empty PLMN, or
++ * a later drop rearms recovery so card 2 is pulled back instead of stopping
++ * after one attempt.
++ */
++final class OceanmCard2BootSelect {
++    private static final String TAG = "OceanmCard2BootSelect";
++    private static final String PROP = "ro.telephony.oceanm.card2_boot_select";
++    // Boot path previously waited ~38s before the first select (20+3+15).
++    // Keep radio-cycle-then-select order; only shorten the idle waits.
++    // Target ~10s to first select (5+2+3); drop recovery stays snappy.
++    private static final long SETTLE_MS = 5000;
++    private static final long DROP_SETTLE_MS = 2000;
++    private static final long RADIO_OFF_MS = 2000;
++    private static final long AFTER_RADIO_MS = 3000;
++    private static final long SELECT_RETRY_MS = 3000;
++    private static final long CAMP_WAIT_MS = 5000;
++    private static final long PLMN_RETRY_MS = 2000;
++    private static final int MAX_SELECTS_PER_OUTAGE = 4;
++    private static final int MAX_RADIO_CYCLES = 6;
++    private static final int MSG_SELECT_DONE = 1;
++
++    private static boolean sWasInService;
++    private static boolean sBusy;
++    private static boolean sOutageArmed;
++    private static int sRadioCycles;
++    private static int sSelectsThisOutage;
++    private static int sGeneration;
++    private static long sOutageStartedMs;
++    private static Handler sHandler;
++    private static ServiceStateTracker sTracker;
++
++    private OceanmCard2BootSelect() {}
++
++    static void maybeRecover(ServiceStateTracker sst) {
++        if (sst == null || sst.mPhone == null) {
++            return;
++        }
++        if (!SystemProperties.getBoolean(PROP, false)) {
++            return;
++        }
++        if (sst.mPhone.getPhoneId() != 1) {
++            return;
++        }
++        sTracker = sst;
++        if (alreadyInService(sst)) {
++            sWasInService = true;
++            sBusy = false;
++            sOutageArmed = false;
++            sSelectsThisOutage = 0;
++            sOutageStartedMs = 0;
++            return;
++        }
++        if (sBusy) {
++            return;
++        }
++        long now = SystemClock.elapsedRealtime();
++        if (!sOutageArmed) {
++            sOutageArmed = true;
++            sOutageStartedMs = now;
++            sSelectsThisOutage = 0;
++            long settle = sWasInService ? DROP_SETTLE_MS : SETTLE_MS;
++            Rlog.d(TAG, "card2 out of service, waiting " + settle + " ms before recovery");
++            // Phone 1 can stop polling once the modem leaves the searching state.
++            // Start recovery from this timer so the first out-of-service poll is enough.
++            final int generation = ++sGeneration;
++            sst.postDelayed(() -> startOutage(sst, generation), settle);
++            return;
++        }
++        long settle = sWasInService ? DROP_SETTLE_MS : SETTLE_MS;
++        if (sOutageStartedMs != 0 && now - sOutageStartedMs >= settle) {
++            startOutage(sst, sGeneration);
++        }
++    }
++
++    private static void startOutage(ServiceStateTracker sst, int generation) {
++        if (generation != sGeneration || alreadyInService(sst) || sBusy) {
++            return;
++        }
++        sBusy = true;
++        if (sRadioCycles < MAX_RADIO_CYCLES) {
++            cycleRadio(sst, generation);
++        } else {
++            selectIfNeeded(sst, generation);
++        }
++    }
++
++    private static void cycleRadio(ServiceStateTracker sst, int generation) {
++        sRadioCycles++;
++        Rlog.d(TAG, "card2 still out of service, cycling phone1 radio cycle=" + sRadioCycles);
++        try {
++            sst.setRadioPower(false);
++        } catch (RuntimeException e) {
++            Rlog.e(TAG, "card2 radio off failed", e);
++            sBusy = false;
++            scheduleRetry(sst, generation, SELECT_RETRY_MS, "radio off failed");
++            return;
++        }
++        sst.postDelayed(() -> {
++            if (generation != sGeneration) {
++                return;
++            }
++            try {
++                sst.setRadioPower(true);
++                sst.postDelayed(() -> selectIfNeeded(sst, generation), AFTER_RADIO_MS);
++            } catch (RuntimeException e) {
++                Rlog.e(TAG, "card2 radio on failed", e);
++                sBusy = false;
++                scheduleRetry(sst, generation, SELECT_RETRY_MS, "radio on failed");
++            }
++        }, RADIO_OFF_MS);
++    }
++
++    private static void selectIfNeeded(ServiceStateTracker sst, int generation) {
++        if (generation != sGeneration) {
++            return;
++        }
++        if (alreadyInService(sst)) {
++            sBusy = false;
++            sOutageArmed = false;
++            sWasInService = true;
++            sSelectsThisOutage = 0;
++            return;
++        }
++        if (!sst.mPhone.isRadioOn()) {
++            Rlog.d(TAG, "card2 radio still off, retry select");
++            scheduleRetry(sst, generation, PLMN_RETRY_MS, "radio off");
++            return;
++        }
++        String plmn = currentPlmn(sst.getServiceState());
++        if (TextUtils.isEmpty(plmn) || plmn.length() < 5) {
++            Rlog.d(TAG, "card2 operator numeric empty, retry select");
++            scheduleRetry(sst, generation, PLMN_RETRY_MS, "empty plmn");
++            return;
++        }
++        if (sSelectsThisOutage >= MAX_SELECTS_PER_OUTAGE) {
++            if (sRadioCycles < MAX_RADIO_CYCLES) {
++                Rlog.d(TAG, "card2 select limit reached, cycling radio again");
++                cycleRadio(sst, generation);
++            } else {
++                Rlog.d(TAG, "card2 radio cycle limit reached, keep selecting");
++                sSelectsThisOutage = 0;
++                scheduleRetry(sst, generation, SELECT_RETRY_MS, "continue select");
++            }
++            return;
++        }
++        sSelectsThisOutage++;
++        OperatorInfo info = new OperatorInfo("", "", plmn,
++                AccessNetworkConstants.AccessNetworkType.EUTRAN);
++        Rlog.d(TAG, "card2 boot select " + plmn + " ran=EUTRAN attempt=" + sSelectsThisOutage);
++        try {
++            sst.mPhone.selectNetworkManually(info, false, selectCallback(sst, generation));
++        } catch (RuntimeException e) {
++            Rlog.e(TAG, "card2 boot select failed", e);
++            scheduleRetry(sst, generation, SELECT_RETRY_MS, "select exception");
++            return;
++        }
++        sst.postDelayed(() -> checkCamp(sst, generation), CAMP_WAIT_MS);
++    }
++
++    private static Message selectCallback(ServiceStateTracker sst, int generation) {
++        ensureHandler(sst);
++        Message msg = sHandler.obtainMessage(MSG_SELECT_DONE);
++        msg.arg1 = generation;
++        return msg;
++    }
++
++    private static void ensureHandler(ServiceStateTracker sst) {
++        if (sHandler != null) {
++            return;
++        }
++        sHandler = new Handler(sst.getLooper()) {
++            @Override
++            public void handleMessage(Message msg) {
++                if (msg.what != MSG_SELECT_DONE) {
++                    return;
++                }
++                ServiceStateTracker tracker = sTracker;
++                if (tracker == null || msg.arg1 != sGeneration) {
++                    return;
++                }
++                AsyncResult ar = msg.obj instanceof AsyncResult ? (AsyncResult) msg.obj : null;
++                if (ar != null && ar.exception != null) {
++                    Rlog.d(TAG, "card2 boot select failed: " + ar.exception);
++                    return;
++                }
++                Rlog.d(TAG, "card2 boot select accepted, waiting for camp");
++            }
++        };
++    }
++
++    private static void checkCamp(ServiceStateTracker sst, int generation) {
++        if (generation != sGeneration) {
++            return;
++        }
++        if (alreadyInService(sst)) {
++            Rlog.d(TAG, "card2 back in service");
++            sBusy = false;
++            sOutageArmed = false;
++            sWasInService = true;
++            sSelectsThisOutage = 0;
++            sOutageStartedMs = 0;
++            return;
++        }
++        Rlog.d(TAG, "card2 still out of service after select");
++        scheduleRetry(sst, generation, SELECT_RETRY_MS, "not camped");
++    }
++
++    private static void scheduleRetry(ServiceStateTracker sst, int generation, long delayMs,
++            String reason) {
++        Rlog.d(TAG, "card2 recovery retry in " + delayMs + " ms, reason=" + reason);
++        sst.postDelayed(() -> {
++            if (generation != sGeneration) {
++                return;
++            }
++            if (alreadyInService(sst)) {
++                sBusy = false;
++                sOutageArmed = false;
++                sWasInService = true;
++                sSelectsThisOutage = 0;
++                return;
++            }
++            sBusy = true;
++            selectIfNeeded(sst, generation);
++        }, delayMs);
++    }
++
++    private static boolean alreadyInService(ServiceStateTracker sst) {
++        ServiceState ss = sst.getServiceState();
++        return ss != null && ss.getVoiceRegState() == ServiceState.STATE_IN_SERVICE;
++    }
++
++    private static String currentPlmn(ServiceState ss) {
++        if (ss == null) {
++            return "";
++        }
++        String plmn = ss.getOperatorNumeric();
++        return plmn == null ? "" : plmn;
++    }
++}

@@ -1,0 +1,89 @@
+<manifest version="1.0" type="device" target-level="7">
+    <!-- kernel FCM level is implied by target-level (>=5); do not set <kernel> explicitly -->
+
+    <hal format="hidl">
+        <name>android.hardware.graphics.composer</name>
+        <transport>hwbinder</transport>
+        <version>2.1</version>
+        <interface>
+            <name>IComposer</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>android.hardware.graphics.allocator</name>
+        <transport>hwbinder</transport>
+        <version>2.0</version>
+        <interface>
+            <name>IAllocator</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <!-- Passthrough mapper 2.1 over gralloc.mt6885; required or libui FATAL. -->
+    <hal format="hidl">
+        <name>android.hardware.graphics.mapper</name>
+        <transport arch="32+64">passthrough</transport>
+        <version>2.1</version>
+        <interface>
+            <name>IMapper</name>
+            <instance>default</instance>
+        </interface>
+        <fqname>@2.0::IMapper/default</fqname>
+        <fqname>@2.1::IMapper/default</fqname>
+    </hal>
+    <!-- OEM wifi_ext registers @1.3::IWifi (not 1.0). Declaring 1.0 made
+         LazyServiceRegistrar.abort: must be in VINTF to register. -->
+    <hal format="hidl">
+        <name>android.hardware.wifi</name>
+        <transport>hwbinder</transport>
+        <version>1.3</version>
+        <interface>
+            <name>IWifi</name>
+            <instance>default</instance>
+        </interface>
+        <fqname>@1.3::IWifi/default</fqname>
+    </hal>
+    <hal format="hidl">
+        <name>vendor.huawei.hardware.wifi</name>
+        <transport>hwbinder</transport>
+        <version>1.2</version>
+        <interface>
+            <name>IHwWifiExt</name>
+            <instance>default</instance>
+        </interface>
+        <fqname>@1.2::IHwWifiExt/default</fqname>
+    </hal>
+    <!-- AOSP audio.service + @7.1-impl (OEM MTK @5.0 disabled). -->
+    <hal format="hidl">
+        <name>android.hardware.audio</name>
+        <transport>hwbinder</transport>
+        <version>7.1</version>
+        <interface>
+            <name>IDevicesFactory</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>android.hardware.audio.effect</name>
+        <transport>hwbinder</transport>
+        <version>7.0</version>
+        <interface>
+            <name>IEffectsFactory</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <!-- AOSP sensors@1.0 wrapping stock libhardware sensors.default.so (/dev/sensorhub). -->
+    <hal format="hidl">
+        <name>android.hardware.sensors</name>
+        <transport>hwbinder</transport>
+        <version>1.0</version>
+        <interface>
+            <name>ISensors</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <!-- BT/GNSS/FM/Camera: via DEVICE_MANIFEST vintf/manifest_{bt_gnss,fm,camera}_oceanm.xml
+         only — never also adb-push those under vendor/etc/vintf/manifest/. -->
+    <!-- USB IUsb@1.3 comes from android.hardware.usb@1.3-service.dual_role_usb
+         vintf_fragments (do not also declare here — duplicate HAL fails VINTF). -->
+</manifest>

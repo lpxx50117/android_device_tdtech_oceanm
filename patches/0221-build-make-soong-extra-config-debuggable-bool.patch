@@ -1,0 +1,14 @@
+diff --git a/core/soong_extra_config.mk b/core/soong_extra_config.mk
+index 53a7026..7bf53b6 100644
+--- a/core/soong_extra_config.mk
++++ b/core/soong_extra_config.mk
+@@ -85,7 +85,8 @@ $(call add_json_str, VendorImageFileSystemType, $(BOARD_VENDORIMAGE_FILE_SYSTEM_
+ 
+ $(call add_json_list, BuildVersionTags, $(BUILD_VERSION_TAGS))
+ 
+-$(call add_json_bool, ProductNotDebuggableInUserdebug, $(PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG))
++# add_json_bool treats any non-empty value as true, so "false" must not be passed raw.
++$(call add_json_bool, ProductNotDebuggableInUserdebug, $(filter true,$(PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG)))
+ 
+ $(call add_json_bool, UsesProductImage, $(filter true,$(BOARD_USES_PRODUCTIMAGE)))
+ 

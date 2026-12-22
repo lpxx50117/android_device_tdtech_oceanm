@@ -1,0 +1,9 @@
+# MTK connectivity char devices (subset of mediatek sepolicy_vndr).
+type conninfra_device, dev_type;
+type wmtWifi_device, dev_type;
+
+# Huawei AW8624 haptic char-dev (stock vendor_file_contexts).
+type haptic_device, dev_type;
+
+# MTK IR transmitter (/dev/irtx) — stock vendor_file_contexts: irtx_device.
+type irtx_device, dev_type;

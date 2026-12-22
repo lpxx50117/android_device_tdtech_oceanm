@@ -1,0 +1,30 @@
+diff --git a/service/native/libs/libeventpolling/LoopbackEventHandler.cpp b/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
+index 942bbf6..3c26dfa 100644
+--- a/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
++++ b/service/native/libs/libeventpolling/LoopbackEventHandler.cpp
+@@ -53,8 +53,15 @@ bpf::RingbufEventPoller<LoopbackAccessEvent> *
+ LoopbackEventHandler::GetPoller() {
+     static bpf::RingbufEventPoller<LoopbackAccessEvent> *const sPoller =
+         []() -> bpf::RingbufEventPoller<LoopbackAccessEvent> * {
+-        auto rb = std::make_unique<BpfRingbuf<LoopbackAccessEvent>>(
++        // Prefer Create() over the path ctor: missing loopback ringbuf pins on
++        // 4.14 must not abort() system_server (BpfRingbufBase path ctor aborts).
++        auto rb = BpfRingbuf<LoopbackAccessEvent>::Create(
+             LOOPBACK_ACCESS_RINGBUF_NETD_PATH);
++        if (!rb.ok()) {
++            ALOGE("BpfRingbuf init failed: %s", rb.error().message().c_str());
++            ALOGE("loopback access ringbuf unavailable; continuing without it");
++            return nullptr;
++        }
+ 
+         auto callback = [](const std::vector<LoopbackAccessEvent> &events) {
+             for (const LoopbackAccessEvent &event : events) {
+@@ -66,7 +73,7 @@ LoopbackEventHandler::GetPoller() {
+         };
+ 
+         auto result = RingbufEventPoller<LoopbackAccessEvent>::Create(
+-            std::move(callback), std::move(rb));
++            std::move(callback), std::move(rb.value()));
+ 
+         if (!result.ok()) {
+             ALOGE("Failed to create RingbufEventPoller: %s",

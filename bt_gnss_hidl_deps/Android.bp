@@ -1,0 +1,16 @@
+// Force vendor copies of HIDL stubs so MTK bluetooth/gnss HAL binaries
+// (vendor namespace) can dlopen them. system/lib64 alone is not on the
+// vendor linker namespace search path.
+cc_binary {
+    name: "oceanm_bt_gnss_hidl_deps",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["main.cpp"],
+    shared_libs: [
+        "android.hardware.bluetooth@1.0",
+        "android.hardware.gnss@1.0",
+        "android.hardware.gnss@1.1",
+        "android.hardware.gnss@2.0",
+        "liblog",
+    ],
+}

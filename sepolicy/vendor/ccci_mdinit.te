@@ -1,0 +1,28 @@
+# MTK CCCI modem init — boots MD and ctl.starts vendor.ril-daemon-mtk.
+# Without a domain transition, init refuses the binary (vendor_file) and
+# init.svc.ccci_mdinit never appears → no IRadio → com.android.phone spins.
+
+type ccci_mdinit, domain;
+type ccci_mdinit_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(ccci_mdinit)
+
+allow ccci_mdinit ccci_device:chr_file rw_file_perms;
+allow ccci_mdinit self:capability { dac_override dac_read_search net_admin net_raw };
+allow ccci_mdinit vendor_file:dir r_dir_perms;
+allow ccci_mdinit vendor_file:file r_file_perms;
+allow ccci_mdinit vendor_data_file:dir create_dir_perms;
+allow ccci_mdinit vendor_data_file:file create_file_perms;
+allow ccci_mdinit mnt_vendor_file:dir create_dir_perms;
+allow ccci_mdinit mnt_vendor_file:file create_file_perms;
+allow ccci_mdinit sysfs:file rw_file_perms;
+allow ccci_mdinit sysfs:dir r_dir_perms;
+allow ccci_mdinit block_device:blk_file rw_file_perms;
+allow ccci_mdinit block_device:dir r_dir_perms;
+
+set_prop(ccci_mdinit, vendor_radio_prop)
+get_prop(ccci_mdinit, vendor_radio_prop)
+# ctl.start/stop vendor.ril-daemon-mtk etc. covered by permissive below.
+
+# Bring-up: full MTK type graph not ported; keep MD init alive.
+permissive ccci_mdinit;

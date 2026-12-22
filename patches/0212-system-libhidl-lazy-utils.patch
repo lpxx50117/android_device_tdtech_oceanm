@@ -1,0 +1,36 @@
+diff --git a/transport/HidlLazyUtils.cpp b/transport/HidlLazyUtils.cpp
+index 618f279..acf8335 100644
+--- a/transport/HidlLazyUtils.cpp
++++ b/transport/HidlLazyUtils.cpp
+@@ -157,11 +157,27 @@ bool ClientCounterCallback::registerServiceLocked(const sp<IBase>& service,
+ Return<void> ClientCounterCallback::onClients(const sp<::android::hidl::base::V1_0::IBase>& service,
+                                               bool clients) {
+     std::lock_guard<std::mutex> lock(mMutex);
+-    Service& registered = assertRegisteredServiceLocked(service);
++    // OEM HALs (e.g. Huawei wifi@1.2) often Lazy-register only IWifi while also
++    // publishing IHwWifiExt on the same process. hwservicemanager still notifies
++    // onClients for Ext → stock FATAL aborts SoftAP/chip reconfigure. Ignore.
++    Service* registeredPtr = nullptr;
++    for (Service& candidate : mRegisteredServices) {
++        if (candidate.service == service) {
++            registeredPtr = &candidate;
++            break;
++        }
++    }
++    if (registeredPtr == nullptr) {
++        LOG(WARNING) << "Ignoring callback on service " << getDescriptor(service.get())
++                     << " which we did not register.";
++        return Status::ok();
++    }
++    Service& registered = *registeredPtr;
+     if (registered.clients == clients) {
+-        LOG(FATAL) << "Process already thought " << getDescriptor(service.get()) << "/"
+-                   << registered.name << " had clients: " << registered.clients
+-                   << " but hwservicemanager has notified has clients: " << clients;
++        LOG(WARNING) << "Ignoring duplicate client notification for "
++                     << getDescriptor(service.get()) << "/" << registered.name
++                     << " has clients: " << clients;
++        return Status::ok();
+     }
+     registered.clients = clients;
+ 

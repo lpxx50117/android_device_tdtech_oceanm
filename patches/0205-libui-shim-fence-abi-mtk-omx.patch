@@ -1,0 +1,99 @@
+From: oceanm bring-up <oceanm@local>
+Subject: libui shim: Fence ABI for MTK OMX
+
+OceanM / LOS24 tree-outside change. Device tree remains under device/tdtech/oceanm.
+Apply against: hardware/lineage/compat
+
+
+diff --git a/libui/Fence.cpp b/libui/Fence.cpp
+--- a/libui/Fence.cpp
++++ b/libui/Fence.cpp
+@@ -4,7 +4,86 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++#include <errno.h>
++#include <stdint.h>
++#include <unistd.h>
++
++#include <android/fdsan.h>
++#include <sync/sync.h>
++
++/*
++ * MTK OMX (libMtkOmxVdecEx) WaitFence() was built against the old Fence ABI:
++ *   offset 0: int32_t mCount   (LightRefBase)
++ *   offset 4: int      fd      (unique_fd / raw fence fd)
++ * and does operator new(8) + Fence(int) + wait() + inlined ~unique_fd at +4.
++ *
++ * Modern libui::Fence is larger (vptr + LightRefBase + unique_fd). Providing
++ * the real constructor into an 8-byte allocation leaves the fence fd unclosed
++ * after WaitFence returns → sync_file FD exhaustion in media.codec (~1/frame).
++ *
++ * libMtkOmxVdecEx DT_NEEDED lists libui_shim before libui, so these symbols
++ * only rebind that blob; AOSP omx/gui keep resolving Fence from libui.
++ */
++
++namespace {
++
++struct CompatFence {
++    int32_t count;
++    int fd;
++};
++
++void tagFd(int fd, void* oldAddr, void* newAddr) {
++    if (!android_fdsan_exchange_owner_tag) {
++        return;
++    }
++    uint64_t oldTag = android_fdsan_create_owner_tag(
++            ANDROID_FDSAN_OWNER_TYPE_UNIQUE_FD, reinterpret_cast<uint64_t>(oldAddr));
++    uint64_t newTag = android_fdsan_create_owner_tag(
++            ANDROID_FDSAN_OWNER_TYPE_UNIQUE_FD, reinterpret_cast<uint64_t>(newAddr));
++    android_fdsan_exchange_owner_tag(fd, oldTag, newTag);
++}
++
++void closeFd(int fd, void* addr) {
++    if (android_fdsan_close_with_tag) {
++        uint64_t tag = android_fdsan_create_owner_tag(
++                ANDROID_FDSAN_OWNER_TYPE_UNIQUE_FD, reinterpret_cast<uint64_t>(addr));
++        android_fdsan_close_with_tag(fd, tag);
++    } else {
++        ::close(fd);
++    }
++}
++
++} // namespace
++
++extern "C" void _ZN7android5FenceC1Ei(CompatFence* self, int fenceFd) {
++    self->count = 0;
++    self->fd = -1;
++    if (fenceFd != -1) {
++        self->fd = fenceFd;
++        tagFd(fenceFd, nullptr, &self->fd);
++    }
++}
++
++extern "C" void _ZN7android5FenceC2Ei(CompatFence* self, int fenceFd) {
++    _ZN7android5FenceC1Ei(self, fenceFd);
++}
++
++extern "C" int _ZN7android5Fence4waitEi(CompatFence* self, int timeout) {
++    if (self->fd == -1) {
++        return 0;
++    }
++    int err = sync_wait(self->fd, timeout);
++    return err < 0 ? -errno : 0;
++}
++
+ // android::Fence::~Fence()
+-extern "C" void _ZN7android5FenceD1Ev() {
+-    // no-op, the explicit destructor was replaced with = default;
++extern "C" void _ZN7android5FenceD1Ev(CompatFence* self) {
++    if (self->fd != -1) {
++        closeFd(self->fd, &self->fd);
++        self->fd = -1;
++    }
+ }
++
++extern "C" void _ZN7android5FenceD2Ev(CompatFence* self) {
++    _ZN7android5FenceD1Ev(self);
++}

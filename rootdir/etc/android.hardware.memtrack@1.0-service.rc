@@ -1,0 +1,7 @@
+# OEM memtrack@1.0-impl Scudo-aborts under A17; keep unit present but disabled.
+# AOSP android.hardware.memtrack-service.example provides AIDL IMemtrack/default.
+service vendor.memtrack-hal-1-0 /vendor/bin/hw/android.hardware.memtrack@1.0-service
+    class hal
+    user system
+    group system
+    disabled

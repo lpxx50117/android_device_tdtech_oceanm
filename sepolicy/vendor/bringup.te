@@ -1,0 +1,188 @@
+# LOS bring-up: EMUI userdata/cache often unlabeled; fsck hits generic
+# block_device for Huawei bootdevice nodes. Keep until proper labeling + wipe.
+# SELINUX_IGNORE_NEVERALLOWS is already enabled on this device.
+
+allow init unlabeled:dir { mounton search getattr relabelfrom };
+allow init mnt_vendor_file:dir mounton;
+
+# USB bring-up: vendor init.mt6885.usb.rc + usb_port.rc set vendor.usb.*
+set_prop(vendor_init, vendor_usb_prop)
+set_prop(init, vendor_usb_prop)
+
+# OEM usb@1.1 rc chown/chmod dual_role_usb nodes; Lineage dual_role HAL is root
+# but keep setattr so either path works after genfs → sysfs_usb.
+allow init sysfs_usb:dir { getattr search };
+allow init sysfs_usb:file { getattr setattr open read write };
+allow vendor_init sysfs_usb:dir { getattr search };
+allow vendor_init sysfs_usb:file { getattr setattr open read write };
+
+allow fsck unlabeled:dir { getattr search };
+allow fsck block_device:blk_file { getattr open read write ioctl };
+allow fsck sysfs:file { getattr open read };
+
+# Software KeyMint reads serial for attestation ids
+allow hal_keymint_default serialno_prop:file { getattr open read map };
+
+# Bring-up: keystore2 dies in ~7ms with no kmsg reason; permissive until logcat/tombstone
+permissive keystore;
+permissive hal_keymint_default;
+
+# init.rc chmod/chown/restorecon on /dev/mali0 and /dev/ion
+allow init gpu_device:chr_file { getattr setattr };
+allow init ion_device:chr_file { getattr setattr };
+
+# --- graphics bring-up (MTK A10 HWC + AOSP composer@2.1) ---
+
+# Composer needs allocator (AIDL isDeclared + HIDL client) and mapper lookup.
+hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
+allow hal_graphics_composer_default hal_graphics_allocator_service:service_manager find;
+allow hal_graphics_composer_default hal_graphics_mapper_hwservice:hwservice_manager find;
+vndbinder_use(hal_graphics_composer_default);
+
+# /proc/ged (GED) for composer / SF / allocator / zygote / bootanim / apps /
+# scrcpy (shell) / software codec — top live AVC spam without these.
+allow {
+    hal_graphics_composer_default
+    hal_graphics_allocator_default
+    surfaceflinger
+    zygote
+    bootanim
+    system_server
+    system_app
+    platform_app
+    priv_app
+    shell
+    mediaswcodec
+    mediacodec
+    untrusted_app
+    untrusted_app_25
+    untrusted_app_27
+    untrusted_app_29
+    untrusted_app_30
+    untrusted_app_32
+    untrusted_app_34
+} proc_ged:file rw_file_perms;
+# ioctl xperms required (rw_file_perms alone is not enough under enforcing).
+# MTK sepolicy_vndr not pulled in; allow GED ioctl range used by mali/GED.
+# system_app / platform_app (SystemUI RenderThread) need ioctl xperms too —
+# file rw alone still AVCs under enforcing and stalls GPU KPI.
+allowxperm {
+    bootanim
+    surfaceflinger
+    zygote
+    hal_graphics_composer_default
+    hal_graphics_allocator_default
+    system_server
+    system_app
+    platform_app
+    priv_app
+    shell
+    mediaswcodec
+    mediacodec
+    untrusted_app
+    untrusted_app_25
+    untrusted_app_27
+    untrusted_app_29
+    untrusted_app_30
+    untrusted_app_32
+    untrusted_app_34
+} proc_ged:file ioctl { 0x6700-0x67ff };
+# --- /dev/ion (legacy) ---
+# Proper set is device/lineage/sepolicy/libion (included from BoardConfig.mk with
+# libion.legacy_impl). Early black-screen bringup only pasted a graphics/app
+# subset here and never included that makefile → mediaserver (ringtone ogg /
+# C2 vorbis) stayed denied. Keep these vendor extras / rw where libion is
+# r-only or does not cover mediaswcodec / mediaextractor / mediaprovider /
+# versioned untrusted_app_*; safe duplicates of system_ext rules.
+# A17 plat sepolicy dropped ion_device from hal_graphics_allocator (dmabuf-only).
+# MTK A10 mali_gralloc still opens /dev/ion → ion_open fails (often dontaudit).
+allow hal_graphics_allocator ion_device:chr_file rw_file_perms;
+allow hal_graphics_allocator_default ion_device:chr_file rw_file_perms;
+allow hal_graphics_composer_default ion_device:chr_file rw_file_perms;
+allow surfaceflinger ion_device:chr_file rw_file_perms;
+allow bootanim ion_device:chr_file rw_file_perms;
+allow bootanim same_process_hal_file:file { read open getattr map execute };
+allow bootanim vendor_file:file { read open getattr map execute };
+
+# Apps/system_server import/map BLAST buffers via mali_gralloc → ion_open(/dev/ion).
+# Without this: ion_map "dev is NULL" → dequeueBuffer -22 → HWUI "no surface" abort
+# → SystemUI/Launcher crash loop → black screen after bootanim (scrcpy also dies).
+allow system_server ion_device:chr_file rw_file_perms;
+allow system_app ion_device:chr_file rw_file_perms;
+allow platform_app ion_device:chr_file rw_file_perms;
+allow platform_app_36 ion_device:chr_file rw_file_perms;
+allow priv_app ion_device:chr_file rw_file_perms;
+allow priv_app_36 ion_device:chr_file rw_file_perms;
+allow untrusted_app ion_device:chr_file rw_file_perms;
+allow {
+    untrusted_app_25 untrusted_app_27 untrusted_app_29
+    untrusted_app_30 untrusted_app_32 untrusted_app_34
+} ion_device:chr_file rw_file_perms;
+allow mediaswcodec ion_device:chr_file rw_file_perms;
+allow mediaextractor ion_device:chr_file rw_file_perms;
+# Belt-and-suspenders with lineage libion system_ext mediaserver.te (r_file_perms).
+allow mediaserver ion_device:chr_file rw_file_perms;
+# scrcpy runs as shell (uid 2000) and creates MediaCodec input surfaces in-process;
+# without /dev/ion, AidlGraphicBufferSource/BufferQueue fails → CCodec NPE →
+# host "Segmentation fault" / Device disconnected.
+allow shell ion_device:chr_file rw_file_perms;
+allow adbd ion_device:chr_file rw_file_perms;
+allow mediacodec ion_device:chr_file rw_file_perms;
+allow mediacodec video_device:chr_file rw_file_perms;
+allow mediaprovider ion_device:chr_file rw_file_perms;
+# mediaprovider_app is private/ — not visible to vendor sepolicy.
+
+# Health: sysfs_batteryinfo + generic sysfs fallback while labels settle.
+allow hal_health_default sysfs_batteryinfo:dir r_dir_perms;
+allow hal_health_default sysfs_batteryinfo:file r_file_perms;
+allow hal_health_default sysfs:file r_file_perms;
+allow hal_health_default sysfs:dir r_dir_perms;
+# HWC sets vendor.debug.sf.* / latch props (OEM hwcomposer.mt6885)
+allow hal_graphics_composer_default property_socket:sock_file write;
+allow hal_graphics_composer_default init:unix_stream_socket connectto;
+allow hal_graphics_composer_default vendor_default_prop:property_service set;
+allow hal_graphics_composer_default vendor_default_prop:file { getattr open read map };
+
+# Same-process PQ lib for SF (labeled same_process_hal_file in file_contexts)
+allow surfaceflinger same_process_hal_file:file { read open getattr map execute };
+
+# Bring-up net: composer still hits assorted MTK-only nodes; keep going.
+permissive hal_graphics_composer_default;
+
+# Huawei wifi@1.2-service + conninfra until MTK/Huawei wifi sepolicy is ported.
+permissive hal_wifi_default;
+allow hal_wifi_default wmtWifi_device:chr_file rw_file_perms;
+allow hal_wifi_default conninfra_device:chr_file rw_file_perms;
+get_prop(hal_wifi_default, vendor_mtk_wmt_prop)
+
+# RIL bring-up: mtkfusionrild (rild_exec) needs CCCI/MTK nodes not in AOSP rild.te.
+permissive rild;
+allow rild ccci_device:chr_file rw_file_perms;
+allow rild gsm0710muxd_device:chr_file rw_file_perms;
+set_prop(rild, vendor_radio_prop)
+get_prop(rild, vendor_radio_prop)
+allow rild huawei_radio_hwservice:hwservice_manager { add find };
+allow rild hidl_base_hwservice:hwservice_manager add;
+
+
+# Lineage lights → /sys/class/leds/lcd-backlight (MTK)
+allow hal_light_default sysfs_leds:dir r_dir_perms;
+allow hal_light_default sysfs_leds:file rw_file_perms;
+allow hal_light_default sysfs:dir r_dir_perms;
+allow hal_light_default sysfs:file rw_file_perms;
+
+# AW8624 via /sys/class/leds/vibrator → real sysfs_vibrator path
+allow hal_vibrator_default sysfs_leds:dir r_dir_perms;
+allow hal_vibrator_default sysfs_leds:lnk_file r_file_perms;
+allow hal_vibrator_default sysfs:dir r_dir_perms;
+
+# AW8624 /dev/haptics (OEM path)
+allow hal_vibrator_default haptic_device:chr_file rw_file_perms;
+
+# Kernel request_firmware("aw8624_*.bin") under /vendor|/odm/firmware.
+# Without this: AVC denied → EACCES(-13) → empty RAM → hiss.
+allow kernel vendor_file:file r_file_perms;
+
+# OceanM tinyalsa primary (audio.primary.oceanm) — /dev/snd/*
+allow hal_audio_default audio_device:chr_file rw_file_perms;
+allow hal_audio_default audio_device:dir r_dir_perms;

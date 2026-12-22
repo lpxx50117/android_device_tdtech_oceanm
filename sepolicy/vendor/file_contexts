@@ -1,0 +1,216 @@
+# TDTech OceanM vendor file_contexts (expand during bringup)
+# Match device/mediatek/sepolicy_vndr: mtkfusionrild -> rild_exec
+/vendor/bin/hw/mtkfusionrild u:object_r:rild_exec:s0
+
+# MTK vcodec / MDP — unlabeled stays device:s0 and mediacodec AVC-denies.
+# (Types from AOSP video_device until full mediatek sepolicy_vndr is wired.)
+/dev/mtk_mdp u:object_r:video_device:s0
+/dev/mdp_sync u:object_r:video_device:s0
+/dev/vcu u:object_r:video_device:s0
+# vpud: same failure mode as mnld — unlabeled vendor_file → init refuses
+# domain transition → no VCU handshake → "Invalid vcu firmware 0.2.14".
+/(vendor|system/vendor)/bin/vpud u:object_r:vpud_native_exec:s0
+
+
+# MTK modem stack — same failure mode as conninfra: unlabeled vendor_file
+# → init refuses domain transition → no init.svc.* → phone CPU storm / OOS.
+/(vendor|system/vendor)/bin/ccci_mdinit u:object_r:ccci_mdinit_exec:s0
+/(vendor|system/vendor)/bin/oceanm_ccci_mdinit\.sh u:object_r:ccci_mdinit_exec:s0
+/(vendor|system/vendor)/bin/ccci_fsd u:object_r:ccci_fsd_exec:s0
+/(vendor|system/vendor)/bin/oceanm_ccci_fsd\.sh u:object_r:ccci_fsd_exec:s0
+/(vendor|system/vendor)/bin/ccci_rpcd u:object_r:ccci_rpcd_exec:s0
+/(vendor|system/vendor)/bin/gsm0710muxd u:object_r:gsm0710muxd_exec:s0
+/(vendor|system/vendor)/bin/muxreport u:object_r:muxreport_exec:s0
+/(vendor|system/vendor)/bin/nvram_daemon u:object_r:nvram_daemon_exec:s0
+/(vendor|system/vendor)/bin/oceanm_nvram_daemon\.sh u:object_r:nvram_daemon_exec:s0
+# GNSS userland (HAL alone is not enough — location needs mnld)
+/(vendor|system/vendor)/bin/mnld u:object_r:mnld_exec:s0
+/dev/socket/mnld u:object_r:mnld_socket:s0
+# mtk_agpsd: stock vendor_file_contexts labels it, oceanm does not pull that file
+# → binary stays vendor_file → init "Unable to start service 'agpsd'".
+/(vendor|system/vendor)/bin/mtk_agpsd u:object_r:mtk_agpsd_exec:s0
+/(vendor|system/vendor)/bin/mtkradioex_bridge u:object_r:mtkradioex_bridge_exec:s0
+/(vendor|system/vendor)/bin/oceanm_ncfg u:object_r:oceanm_ncfg_exec:s0
+/dev/socket/agpsd[0-9]* u:object_r:agpsd_socket:s0
+/(vendor|system/vendor)/bin/oceanm_mtkfusionrild\.sh u:object_r:rild_exec:s0
+/(vendor|system/vendor)/bin/oceanm_erat\.sh u:object_r:rild_exec:s0
+# Bring-up helpers (USB 2nd-screen adb keep, desktop mtp,adb, data-sub, RR seed)
+/(vendor|system/vendor)/bin/oceanm_usb_adb_keep\.sh u:object_r:oceanm_helper_exec:s0
+/(vendor|system/vendor)/bin/oceanm_usb_desktop\.sh u:object_r:oceanm_helper_exec:s0
+/(vendor|system/vendor)/bin/oceanm_data_sub_rescue\.sh u:object_r:oceanm_helper_exec:s0
+/(vendor|system/vendor)/bin/oceanm_refresh_rate\.sh u:object_r:oceanm_helper_exec:s0
+/(vendor|system/vendor)/bin/oceanm_mdlog_boot\.sh u:object_r:oceanm_helper_exec:s0
+/(vendor|system/vendor)/bin/oceanm_wifi_nvram_inject\.sh u:object_r:oceanm_helper_exec:s0
+/dev/ccci.* u:object_r:ccci_device:s0
+/dev/ccci_md_log_ctrl u:object_r:ccci_mdl_device:s0
+/dev/ccci_raw_dhl u:object_r:ccci_mdl_device:s0
+/dev/ccci_ccb_dhl u:object_r:ccci_mdl_device:s0
+/dev/ttyC0 u:object_r:gsm0710muxd_device:s0
+/dev/ttyC1 u:object_r:mdlog_device:s0
+/data/mdlog(/.*)? u:object_r:mdlog_data_file:s0
+/data/debuglogger(/.*)? u:object_r:mdlog_data_file:s0
+
+
+# OceanM AW8624 vibrator AIDL (otherwise vendor_file → no domain transition)
+/(vendor|system/vendor)/bin/hw/android\.hardware\.vibrator-service\.oceanm u:object_r:hal_vibrator_default_exec:s0
+/dev/haptics u:object_r:haptic_device:s0
+
+# ConsumerIr: AIDL ir-service.example loads consumerir.mt6885 → /dev/irtx
+/dev/irtx u:object_r:irtx_device:s0
+/dev/ir-learning u:object_r:irtx_device:s0
+
+# NFC SN100 + MTK SE (stock used hal_nfc_sn100x; AOSP hal_nfc_default is enough)
+# /dev/pn544 already labeled nfc_device in system/sepolicy/private/file_contexts.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.nfc@1\.2-service\.sn100x u:object_r:hal_nfc_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.secure_element@1\.0-service-mediatek u:object_r:hal_secure_element_default_exec:s0
+/dev/nfc_dg u:object_r:nfc_device:s0
+/data/vendor/nfc(/.*)? u:object_r:nfc_vendor_data_file:s0
+
+# USB Port HAL: OEM mediatek binary stays vendor_file without this → init
+# refuses domain transition → usb_hal_version=-2 → status-bar USB prefs gray.
+# Lineage dual_role_usb is already labeled in device/lineage/sepolicy — do not
+# duplicate that path here (checkfc fails on Multiple same specifications).
+/(vendor|system/vendor)/bin/hw/android\.hardware\.usb@1\.[0-9]+-service-mediatek u:object_r:hal_usb_default_exec:s0
+
+# Health + MTK fuel gauge (otherwise stay vendor_file → init cannot start them)
+/(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.oceanm u:object_r:hal_health_default_exec:s0
+/(vendor|system/vendor)/bin/fuelgauged u:object_r:fuelgauged_exec:s0
+/(vendor|system/vendor)/bin/fuelgauged_nvram u:object_r:fuelgauged_nvram_exec:s0
+/(vendor|system/vendor)/bin/oceanm_fuelgauged_nvram\.sh u:object_r:fuelgauged_nvram_exec:s0
+
+# Huawei WiFi HAL (stock vendor_file_contexts; rebuilt LOS sepolicy dropped it)
+/(vendor|system/vendor)/bin/hw/vendor\.huawei\.hardware\.wifi@1\.2-service u:object_r:hal_wifi_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.huawei\.hardware\.wifi\.waudio@1\.0-service u:object_r:hal_wifi_default_exec:s0
+
+# FM: MTK /dev/fm + fm_hidl_service + Huawei IFmControl (else vendor_file →
+# init refuses domain transition; /dev/fm stays unlabeled device:s0).
+/(vendor|system/vendor)/bin/fm_hidl_service u:object_r:fm_hidl_service_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.huawei\.hardware\.fm@1\.0-service u:object_r:hal_fm_default_exec:s0
+/dev/fm(/.*)? u:object_r:fm_device:s0
+# libfmjni (system_app) loads these; stock vendor_file → AVC denied.
+/(vendor|system/vendor)/firmware/mt6635_fm.* u:object_r:fm_firmware_file:s0
+/(vendor|system/vendor)/firmware/fm_cust\.cfg u:object_r:fm_firmware_file:s0
+
+# SmartPA (Huawei smartpakit / RT55xx) — otherwise unlabeled device:s0 and
+# hal_audio_default cannot open → speaker silent (dev_open fails).
+/dev/smartpakit u:object_r:audio_device:s0
+/dev/adsp_misc u:object_r:audio_device:s0
+
+# Huawei SensorHub — otherwise stays unlabeled device:s0 and
+# android.hardware.sensors@1.0-service AVC-denies open → SensorService wait → 2nd screen.
+/dev/sensorhub u:object_r:sensors_device:s0
+
+# MTK BT / GNSS HALs — unlabeled vendor_file blocks init domain transition
+# (ctl.start: "incorrect label or no domain transition").
+/(vendor|system/vendor)/bin/hw/android\.hardware\.bluetooth@1\.0-service-mediatek u:object_r:hal_bluetooth_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.gnss@2\.0-service-mediatek u:object_r:hal_gnss_default_exec:s0
+/dev/stpbt u:object_r:hci_attach_dev:s0
+/dev/btif u:object_r:hci_attach_dev:s0
+/dev/fw_log_bt u:object_r:hci_attach_dev:s0
+
+# Camera — same unlabeled vendor_file failure mode as mnld/vpud.
+# camerahalserver registers ICameraProvider/internal/0; virtualcamera → virtual/0.
+/(vendor|system/vendor)/bin/hw/camerahalserver u:object_r:mtk_hal_camera_exec:s0
+/(vendor|system/vendor)/bin/hw/virtualcamera\.provider@2\.4-service u:object_r:hal_camera_default_exec:s0
+/dev/camera-isp u:object_r:video_device:s0
+/dev/camera-dip u:object_r:video_device:s0
+/dev/camera-dpe u:object_r:video_device:s0
+/dev/camera-fdvt u:object_r:video_device:s0
+/dev/camera-mfb u:object_r:video_device:s0
+/dev/camera-rsc u:object_r:video_device:s0
+/dev/camera-wpe u:object_r:video_device:s0
+/dev/kd_camera_hw u:object_r:video_device:s0
+/dev/camera_eeprom[0-9]* u:object_r:video_device:s0
+# Huawei AF laser (stock vendor_file_contexts → laser_device; use video_device
+# until a dedicated type is wired). Unlabeled stays device:s0.
+/dev/laser u:object_r:video_device:s0
+
+# Huawei THP hostprocessing — stock labels aptouch_daemon_exec; without it
+# init refuses ctl.start (binary stays vendor_file → no domain transition).
+/(vendor|system/vendor)/bin/aptouch_daemon u:object_r:aptouch_daemon_exec:s0
+/dev/thp u:object_r:thp_device:s0
+/dev/input_mt_wrapper u:object_r:imw_device:s0
+
+# MTK conninfra / WLAN — without these labels init drops the services and
+# /dev/wmtWifi never appears → HAL "Failed to open driver state control param".
+/(vendor|system/vendor)/bin/conninfra_loader u:object_r:conninfra_loader_exec:s0
+/(vendor|system/vendor)/bin/wlan_assistant u:object_r:wlan_assistant_exec:s0
+/dev/conninfra_dev(/.*)? u:object_r:conninfra_device:s0
+/dev/wmtWifi(/.*)? u:object_r:wmtWifi_device:s0
+
+
+# Huawei teecd → AOSP tee domain
+/vendor/bin/teecd u:object_r:tee_exec:s0
+/dev/hisi_teelog u:object_r:tee_device:s0
+/dev/tc_ns_client u:object_r:tee_device:s0
+/dev/teetz u:object_r:tee_device:s0
+
+# AOSP only labels keymint-service (no .nonsecure suffix)
+/vendor/bin/hw/android\.hardware\.security\.keymint-service\.nonsecure u:object_r:hal_keymint_default_exec:s0
+
+# GPU char-devs (otherwise stay unlabeled as device:s0; SF cannot open →
+# mali "Failed creating base context" / eglInitialize EGL_NOT_INITIALIZED /
+# "no suitable EGLConfig"). From mediatek sepolicy_vndr.
+# /dev/ion → ion_device is labeled by device/lineage/sepolicy/libion (do not
+# duplicate here → file_contexts_bin_gen "Multiple same specifications").
+/dev/mali.*               u:object_r:gpu_device:s0
+/dev/dri(/.*)?            u:object_r:gpu_device:s0
+
+# Mali GLES / gralloc / vulkan are same_process_hal (loaded into SF/apps).
+# AOSP already labels /vendor/lib*/egl/*; MTK deps + hw/*.mt* must match or
+# dlopen fails as "library ... not found" (seen: libged.so).
+# Subset of device/mediatek/sepolicy_vndr/base/vendor/file_contexts.
+/vendor/lib(64)?/hw/gralloc\.mt[0-9]+[a-z]*\.so     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/hw/vulkan\.mt[0-9]+\.so            u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libged\.so                         u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libgpu_aux\.so                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libgpud\.so                        u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libgralloc_extra\.so               u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libladder\.so                      u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libion_mtk\.so                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libion_ulit\.so                    u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libdpframework\.so                 u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libpq_prot\.so                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libpq_cust\.so                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libpq_cust_base\.so                u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/mt[0-9]+[a-z]*/libpq_cust_base\.so u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libaedv\.so                        u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/vendor\.mediatek\.hardware\.gpu@1\.0\.so u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/vendor\.mediatek\.hardware\.mms@[0-9]\.[0-9]\.so u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/vendor\.mediatek\.hardware\.pq@[0-9]+\.[0-9]+\.so u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/vendor\.mediatek\.hardware\.qt@[0-9]\.[0-9]\.so u:object_r:same_process_hal_file:s0
+
+
+# Huawei bootdevice by-name (A17 ueventd only loads /vendor/etc/ueventd.rc;
+# also label via file_contexts so fsck/vold/init can open blocks)
+/dev/block/by-name/userdata u:object_r:userdata_block_device:s0
+/dev/block/by-name/cache u:object_r:cache_block_device:s0
+/dev/block/by-name/metadata u:object_r:metadata_block_device:s0
+# BCB: init only may write misc_block_device. Without this label, misc stays
+# block_device → write_bootloader_message fails → reboot recovery aborts (adb hangs).
+/dev/block/by-name/misc u:object_r:misc_block_device:s0
+/dev/block/by-name/para u:object_r:misc_block_device:s0
+/dev/block/bootdevice/by-name/userdata u:object_r:userdata_block_device:s0
+/dev/block/bootdevice/by-name/cache u:object_r:cache_block_device:s0
+/dev/block/bootdevice/by-name/metadata u:object_r:metadata_block_device:s0
+/dev/block/bootdevice/by-name/misc u:object_r:misc_block_device:s0
+/dev/block/bootdevice/by-name/para u:object_r:misc_block_device:s0
+/dev/block/platform/bootdevice/by-name/userdata u:object_r:userdata_block_device:s0
+/dev/block/platform/bootdevice/by-name/cache u:object_r:cache_block_device:s0
+/dev/block/platform/bootdevice/by-name/metadata u:object_r:metadata_block_device:s0
+/dev/block/platform/bootdevice/by-name/misc u:object_r:misc_block_device:s0
+/dev/block/platform/bootdevice/by-name/para u:object_r:misc_block_device:s0
+
+# BOARD_ROOT_EXTRA_FOLDERS mount points (must be labeled for e2fsdroid)
+/cust(/.*)?                 u:object_r:system_file:s0
+/hw_product(/.*)?           u:object_r:system_file:s0
+/version(/.*)?              u:object_r:system_file:s0
+/preload(/.*)?              u:object_r:system_file:s0
+/preas(/.*)?                u:object_r:system_file:s0
+/preavs(/.*)?               u:object_r:vendor_file:s0
+/log(/.*)?                  u:object_r:rootfs:s0
+/modem_log(/.*)?            u:object_r:rootfs:s0
+/sec_storage(/.*)?          u:object_r:rootfs:s0
+/3rdmodem(/.*)?             u:object_r:rootfs:s0
+/3rdmodemnvm(/.*)?          u:object_r:rootfs:s0
+/3rdmodemnvmbkp(/.*)?       u:object_r:rootfs:s0

@@ -1,0 +1,469 @@
+diff --git a/init/first_stage_init.cpp b/init/first_stage_init.cpp
+index 8b94699..ec1cce9 100644
+--- a/init/first_stage_init.cpp
++++ b/init/first_stage_init.cpp
+@@ -586,6 +586,15 @@ int FirstStageMain(int argc, char** argv) {
+     // are inherited beyond exec.
+     setenv("HWASAN_OPTIONS", STRINGIFY(HWASAN_OPTIONS), true);
+ #endif
++    // Magisk 2SI hijack is covered by first-stage overlay on this device.
++    // first-stage saved magiskinit to /dev so we can exec it without leaving a
++    // bind mount on /system/bin/init.
++    constexpr const char* kSavedSecondStageInit = "/dev/saved_second_stage_init";
++    if (access(kSavedSecondStageInit, X_OK) == 0) {
++        LOG(INFO) << "Executing saved hijacked second-stage init from " << kSavedSecondStageInit;
++        execv(kSavedSecondStageInit, const_cast<char**>(args));
++        PLOG(ERROR) << "execv(\"" << kSavedSecondStageInit << "\") failed";
++    }
+     execv(path, const_cast<char**>(args));
+ 
+     // execv() only returns if an error happened, in which case we
+diff --git a/init/first_stage_mount_android.cpp b/init/first_stage_mount_android.cpp
+index 09222de..a0c7d55 100644
+--- a/init/first_stage_mount_android.cpp
++++ b/init/first_stage_mount_android.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "first_stage_mount_android.h"
+ 
++#include <android-base/file.h>
++#include <android-base/logging.h>
+ #include <android-base/strings.h>
+ #include <com_android_apex_flags.h>
+ #include <fs_mgr.h>
+@@ -258,6 +260,51 @@ void FirstStageMountAndroid::UseDsuIfPresent() {
+     TransformFstabForDsu(&fstab_, active_dsu, dsu_partitions);
+ }
+ 
++namespace {
++
++constexpr char kSecondStageInit[] = "/system/bin/init";
++constexpr char kSavedSecondStageInit[] = "/dev/saved_second_stage_init";
++
++bool PathIsMountPoint(const std::string& path) {
++    std::string mountinfo;
++    if (!android::base::ReadFileToString("/proc/self/mountinfo", &mountinfo)) {
++        return false;
++    }
++    for (const auto& line : android::base::Split(mountinfo, "\n")) {
++        const auto fields = android::base::Split(line, " ");
++        if (fields.size() >= 5 && fields[4] == path) {
++            return true;
++        }
++    }
++    return false;
++}
++
++// Magisk 2SI bind-mounts magiskinit onto /system/bin/init. Overlayfs remount
++// tries to MS_MOVE that file bind aside, but this 4.14 kernel returns EINVAL,
++// so the overlay covers the hijack and Magisk never reaches selinux_setup.
++// Copy the currently visible second-stage init to an executable tmpfs path.
++// first_stage_init execs that copy after overlay. Do not bind it back onto
++// /system/bin/init: a child mount would make overlay_remounter umount /system
++// fail with EBUSY, and Magisk itself bind-mounts patched init.rc under /system.
++bool SaveHijackedSecondStageInit() {
++    if (!PathIsMountPoint(kSecondStageInit)) {
++        return false;
++    }
++    std::string content;
++    if (!android::base::ReadFileToString(kSecondStageInit, &content, false) || content.empty()) {
++        PLOG(ERROR) << "Failed to read hijacked " << kSecondStageInit;
++        return false;
++    }
++    if (!android::base::WriteStringToFile(content, kSavedSecondStageInit, 0755, 0, 0, false)) {
++        PLOG(ERROR) << "Failed to save hijacked " << kSecondStageInit;
++        return false;
++    }
++    LOG(INFO) << "Saved hijacked second-stage init before overlayfs";
++    return true;
++}
++
++}  // namespace
++
+ void FirstStageMountAndroid::MountOverlays() {
+     for (const auto& entry : fstab_) {
+         if (entry.fs_type == "overlay") {
+@@ -290,6 +337,7 @@ void FirstStageMountAndroid::MountOverlays() {
+     };
+     MapScratchPartitionIfNeeded(&fstab_, init_devices);
+ 
++    SaveHijackedSecondStageInit();
+     fs_mgr_overlayfs_mount_all(&fstab_);
+ }
+ 
+diff --git a/overlay_remounter/overlay_remounter.cpp b/overlay_remounter/overlay_remounter.cpp
+index a61d982..9c5d088 100644
+--- a/overlay_remounter/overlay_remounter.cpp
++++ b/overlay_remounter/overlay_remounter.cpp
+@@ -14,14 +14,178 @@
+  * limitations under the License.
+  */
+ 
++#include <errno.h>
++#include <fcntl.h>
++#include <stdlib.h>
+ #include <sys/mount.h>
++#include <sys/stat.h>
+ #include <unistd.h>
+ 
++#include <algorithm>
++#include <string>
++#include <unordered_set>
++#include <vector>
++
+ #include <android-base/file.h>
+ #include <android-base/logging.h>
+ #include <android-base/strings.h>
+ 
+-static bool umount_retry(const std::string& mount_point) {
++namespace {
++
++struct MountEntry {
++    int mount_id = -1;
++    int parent_id = -1;
++    std::string device;
++    std::string root;
++    std::string mount_point;
++    std::string vfs_options;
++    std::string fstype;
++    std::string source;
++};
++
++std::string UnescapeMount(const std::string& in) {
++    std::string out;
++    out.reserve(in.size());
++    for (size_t i = 0; i < in.size(); ++i) {
++        if (in[i] == '\\' && i + 3 < in.size() && in[i + 1] >= '0' && in[i + 1] <= '7' &&
++            in[i + 2] >= '0' && in[i + 2] <= '7' && in[i + 3] >= '0' && in[i + 3] <= '7') {
++            out.push_back(static_cast<char>(((in[i + 1] - '0') << 6) | ((in[i + 2] - '0') << 3) |
++                                            (in[i + 3] - '0')));
++            i += 3;
++        } else {
++            out.push_back(in[i]);
++        }
++    }
++    return out;
++}
++
++bool ParseMountinfoLine(const std::string& line, MountEntry* entry) {
++    const auto sep = line.find(" - ");
++    if (sep == std::string::npos) {
++        return false;
++    }
++    const auto left = android::base::Split(line.substr(0, sep), " ");
++    const auto right = android::base::Split(line.substr(sep + 3), " ");
++    if (left.size() < 6 || right.size() < 2) {
++        return false;
++    }
++    entry->mount_id = atoi(left[0].c_str());
++    entry->parent_id = atoi(left[1].c_str());
++    entry->device = left[2];
++    entry->root = UnescapeMount(left[3]);
++    entry->mount_point = UnescapeMount(left[4]);
++    entry->vfs_options = left[5];
++    entry->fstype = right[0];
++    entry->source = UnescapeMount(right[1]);
++    return true;
++}
++
++std::vector<MountEntry> ReadMountinfo() {
++    std::vector<MountEntry> entries;
++    std::string contents;
++    if (!android::base::ReadFileToString("/proc/self/mountinfo", &contents)) {
++        PLOG(ERROR) << "Failed to read /proc/self/mountinfo";
++        return entries;
++    }
++    for (const auto& line : android::base::Split(contents, "\n")) {
++        if (line.empty()) {
++            continue;
++        }
++        MountEntry entry;
++        if (ParseMountinfoLine(line, &entry)) {
++            entries.push_back(std::move(entry));
++        }
++    }
++    return entries;
++}
++
++std::string OverlayOptionValue(const std::string& options, const char* key) {
++    const std::string prefix = std::string(key) + "=";
++    for (const auto& option : android::base::Split(options, ",")) {
++        if (android::base::StartsWith(option, prefix)) {
++            return option.substr(prefix.size());
++        }
++    }
++    return {};
++}
++
++bool Mkdirs(const std::string& path, mode_t mode) {
++    if (path.empty() || path == "/") {
++        return true;
++    }
++    if (access(path.c_str(), F_OK) == 0) {
++        return true;
++    }
++    const auto slash = path.find_last_of('/');
++    if (slash != std::string::npos && slash > 0) {
++        if (!Mkdirs(path.substr(0, slash), mode)) {
++            return false;
++        }
++    }
++    if (mkdir(path.c_str(), mode) != 0 && errno != EEXIST) {
++        PLOG(ERROR) << "mkdir " << path;
++        return false;
++    }
++    return true;
++}
++
++std::string ResolveBindSource(const MountEntry& bind, const std::vector<MountEntry>& mounts) {
++    // Magisk keeps patched files under <magisktmp>/.magisk/rootdir.
++    for (const char* rootdir : {"/debug_ramdisk/.magisk/rootdir", "/sbin/.magisk/rootdir"}) {
++        std::string candidate = std::string(rootdir) + bind.mount_point;
++        if (access(candidate.c_str(), F_OK) == 0) {
++            return candidate;
++        }
++    }
++
++    std::string best;
++    size_t best_mount_len = 0;
++    for (const auto& mount : mounts) {
++        if (mount.device != bind.device || mount.mount_point == bind.mount_point) {
++            continue;
++        }
++        std::string relative;
++        if (mount.root == "/") {
++            relative = bind.root;
++        } else if (bind.root == mount.root) {
++            relative = "/";
++        } else if (android::base::StartsWith(bind.root, mount.root + "/")) {
++            relative = bind.root.substr(mount.root.size());
++        } else {
++            continue;
++        }
++        std::string candidate =
++                mount.mount_point == "/" ? relative : mount.mount_point + relative;
++        if (candidate.empty()) {
++            candidate = "/";
++        }
++        if (access(candidate.c_str(), F_OK) != 0) {
++            continue;
++        }
++        if (best.empty() || mount.mount_point.size() >= best_mount_len) {
++            best = candidate;
++            best_mount_len = mount.mount_point.size();
++        }
++    }
++    if (!best.empty()) {
++        return best;
++    }
++    return bind.source;
++}
++
++unsigned long RemountFlagsFromOptions(const std::string& options) {
++    unsigned long flags = MS_REMOUNT | MS_BIND;
++    for (const auto& option : android::base::Split(options, ",")) {
++        if (option == "ro") flags |= MS_RDONLY;
++        if (option == "nosuid") flags |= MS_NOSUID;
++        if (option == "nodev") flags |= MS_NODEV;
++        if (option == "noexec") flags |= MS_NOEXEC;
++        if (option == "noatime") flags |= MS_NOATIME;
++    }
++    return flags;
++}
++
++bool umount_retry(const std::string& mount_point) {
+     int retry_count = 5;
+     bool umounted = false;
+ 
+@@ -36,6 +200,151 @@ static bool umount_retry(const std::string& mount_point) {
+     return umounted;
+ }
+ 
++// Magisk bind-mounts patched init.rc (and overlay.d files) under /system after
++// selinux_setup. Those child mounts make overlay umount return EBUSY. Detach
++// them, remount the overlay, then put the binds back so Magisk stays active.
++// Only consider descendants of the visible overlay mount. The original Magisk
++// hijack of /system/bin/init can still sit on the covered lower /system and
++// must not be unmounted by path.
++std::vector<MountEntry> CollectSubmounts(const std::string& mount_point,
++                                         const std::vector<MountEntry>& mounts) {
++    int overlay_id = -1;
++    for (const auto& entry : mounts) {
++        if (entry.mount_point == mount_point && entry.fstype == "overlay") {
++            overlay_id = entry.mount_id;
++        }
++    }
++
++    std::vector<MountEntry> children;
++    if (overlay_id < 0) {
++        return children;
++    }
++
++    std::unordered_set<int> descendant_ids;
++    descendant_ids.insert(overlay_id);
++    bool added = true;
++    while (added) {
++        added = false;
++        for (const auto& entry : mounts) {
++            if (descendant_ids.count(entry.mount_id) != 0) {
++                continue;
++            }
++            if (descendant_ids.count(entry.parent_id) != 0) {
++                descendant_ids.insert(entry.mount_id);
++                children.push_back(entry);
++                added = true;
++            }
++        }
++    }
++    std::sort(children.begin(), children.end(), [](const MountEntry& lhs, const MountEntry& rhs) {
++        return lhs.mount_point.size() > rhs.mount_point.size();
++    });
++    return children;
++}
++
++bool DetachSubmounts(const std::vector<MountEntry>& children) {
++    bool ok = true;
++    for (const auto& child : children) {
++        if (umount(child.mount_point.c_str()) != 0) {
++            PLOG(ERROR) << "Failed to detach submount " << child.mount_point;
++            ok = false;
++        } else {
++            LOG(INFO) << "Detached submount " << child.mount_point << " before overlay remount";
++        }
++    }
++    return ok;
++}
++
++// First-stage overlay is mounted ro, so Magisk bind restores can fail under
++// SELinux. Copy the currently visible (patched) file content into the overlay
++// upperdir before remounting; second-stage init then sees Magisk's init.rc
++// without needing the bind mounts to survive.
++bool PersistFileIntoOverlayUpper(const std::string& overlay_mount_point,
++                                 const std::string& overlay_options,
++                                 const MountEntry& child,
++                                 const std::vector<MountEntry>& mounts_before) {
++    struct stat st {};
++    if (stat(child.mount_point.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
++        return false;
++    }
++
++    const std::string upperdir = OverlayOptionValue(overlay_options, "upperdir");
++    if (upperdir.empty()) {
++        LOG(WARNING) << "No upperdir for " << overlay_mount_point;
++        return false;
++    }
++
++    std::string relative;
++    if (overlay_mount_point == "/") {
++        relative = child.mount_point;
++    } else if (android::base::StartsWith(child.mount_point, overlay_mount_point + "/")) {
++        relative = child.mount_point.substr(overlay_mount_point.size());
++    } else {
++        return false;
++    }
++
++    const std::string upper_path = upperdir + relative;
++    const std::string upper_parent = android::base::Dirname(upper_path);
++    if (!Mkdirs(upper_parent, 0755)) {
++        return false;
++    }
++
++    std::string content;
++    const std::string source = ResolveBindSource(child, mounts_before);
++    if (!android::base::ReadFileToString(child.mount_point, &content, false) &&
++        !android::base::ReadFileToString(source, &content, false)) {
++        PLOG(ERROR) << "Failed to read Magisk bind content for " << child.mount_point;
++        return false;
++    }
++    if (!android::base::WriteStringToFile(content, upper_path, true)) {
++        PLOG(ERROR) << "Failed to persist Magisk bind into " << upper_path;
++        return false;
++    }
++    chmod(upper_path.c_str(), st.st_mode & 0777);
++    LOG(INFO) << "Persisted Magisk bind " << child.mount_point << " into overlay upper "
++              << upper_path;
++    return true;
++}
++
++std::vector<MountEntry> PersistAndFilterSubmounts(const std::string& overlay_mount_point,
++                                                   const std::string& overlay_options,
++                                                   const std::vector<MountEntry>& children,
++                                                   const std::vector<MountEntry>& mounts_before) {
++    std::vector<MountEntry> need_restore;
++    for (const auto& child : children) {
++        if (PersistFileIntoOverlayUpper(overlay_mount_point, overlay_options, child,
++                                        mounts_before)) {
++            continue;
++        }
++        need_restore.push_back(child);
++    }
++    return need_restore;
++}
++
++void RestoreSubmounts(const std::vector<MountEntry>& children,
++                      const std::vector<MountEntry>& mounts_before) {
++    for (auto it = children.rbegin(); it != children.rend(); ++it) {
++        const auto& child = *it;
++        const std::string source = ResolveBindSource(child, mounts_before);
++        unsigned long flags = MS_BIND;
++        struct stat st {};
++        if (stat(child.mount_point.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
++            flags |= MS_REC;
++        }
++        if (mount(source.c_str(), child.mount_point.c_str(), nullptr, flags, nullptr) != 0) {
++            PLOG(ERROR) << "Failed to restore submount " << source << " -> " << child.mount_point;
++            continue;
++        }
++        if (mount(source.c_str(), child.mount_point.c_str(), nullptr,
++                  RemountFlagsFromOptions(child.vfs_options), nullptr) != 0) {
++            PLOG(WARNING) << "Failed to restore flags on " << child.mount_point;
++        }
++        LOG(INFO) << "Restored submount " << source << " -> " << child.mount_point;
++    }
++}
++
++}  // namespace
++
+ int main(int /*argc*/, char** argv) {
+     android::base::InitLogging(argv, &android::base::KernelLogger);
+     LOG(INFO) << "Overlay remounter will remount all overlay mount points in the overlay_remounter "
+@@ -51,8 +360,18 @@ int main(int /*argc*/, char** argv) {
+             continue;
+         }
+         auto bits = android::base::Split(line, " ");
+-        if (umount_retry(bits[1]) == false) {
+-            PLOG(FATAL) << "umount FAILED: " << bits[1];
++        const auto& mount_point = bits[1];
++        std::vector<MountEntry> detached;
++        std::vector<MountEntry> need_restore;
++        auto mounts_before = ReadMountinfo();
++        if (umount(mount_point.c_str()) != 0) {
++            PLOG(ERROR) << "umount FAILED: " << mount_point;
++            detached = CollectSubmounts(mount_point, mounts_before);
++            need_restore =
++                    PersistAndFilterSubmounts(mount_point, bits[3], detached, mounts_before);
++            if (detached.empty() || !DetachSubmounts(detached) || !umount_retry(mount_point)) {
++                PLOG(FATAL) << "umount FAILED: " << mount_point;
++            }
+         }
+         std::string options;
+         for (auto const& option : android::base::Split(bits[3], ",")) {
+@@ -60,12 +379,15 @@ int main(int /*argc*/, char** argv) {
+             if (!options.empty()) options += ',';
+             options += option;
+         }
+-        result = mount("overlay", bits[1].c_str(), "overlay", MS_RDONLY | MS_NOATIME,
++        result = mount("overlay", mount_point.c_str(), "overlay", MS_RDONLY | MS_NOATIME,
+                        options.c_str());
+         if (result == 0) {
+-            LOG(INFO) << "mount succeeded: " << bits[1] << " " << options;
++            LOG(INFO) << "mount succeeded: " << mount_point << " " << options;
+         } else {
+-            PLOG(FATAL) << "mount FAILED: " << bits[1] << " " << bits[3];
++            PLOG(FATAL) << "mount FAILED: " << mount_point << " " << bits[3];
++        }
++        if (!need_restore.empty()) {
++            RestoreSubmounts(need_restore, mounts_before);
+         }
+     }
+ 

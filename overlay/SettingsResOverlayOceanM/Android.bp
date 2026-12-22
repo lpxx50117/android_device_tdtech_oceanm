@@ -1,0 +1,5 @@
+runtime_resource_overlay {
+    name: "SettingsResOverlayOceanM",
+    theme: "SettingsResOverlayOceanM",
+    product_specific: true,
+}

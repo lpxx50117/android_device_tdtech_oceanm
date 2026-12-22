@@ -1,0 +1,66 @@
+# OceanM USB bring-up:
+#  - Pre-desktop: plain adb (2nd screen / bootanim)
+#  - Desktop: NEVER auto-switch to mtp,adb / never write UDC "none"
+#  - OEM usb@1.1-service-mediatek must stay gone. If it briefly owns
+#    IUsb/default then gets killed, Lineage @1.3 is left unregistered and
+#    UsbService blocks finishBooting forever (FallbackHome / ringtone crash).
+
+service vendor.oceanm-usb-adb-keep /vendor/bin/oceanm_usb_adb_keep.sh
+    class core
+    user root
+    group root system
+    oneshot
+    disabled
+
+service vendor.oceanm-usb-desktop /vendor/bin/oceanm_usb_desktop.sh
+    class late_start
+    user root
+    group root system
+    oneshot
+    disabled
+
+service vendor.oceanm-refresh-rate /vendor/bin/oceanm_refresh_rate.sh
+    class late_start
+    user system
+    group system
+    oneshot
+    disabled
+
+service vendor.oceanm-mdlog-boot /vendor/bin/oceanm_mdlog_boot.sh
+    class late_start
+    user root
+    group root shell log
+    oneshot
+    disabled
+
+on early-boot
+    restorecon /vendor/bin/oceanm_usb_adb_keep.sh
+    restorecon /vendor/bin/oceanm_usb_desktop.sh
+    restorecon /vendor/bin/oceanm_mdlog_boot.sh
+    setprop sys.usb.controller musb-hdrc
+    start vendor.oceanm-usb-adb-keep
+
+# Belt: leftover 1.1 steals IUsb/default — kill it and bounce 1.3 to re-register.
+on property:init.svc.vendor.usb-hal-1-1=running
+    stop vendor.usb-hal-1-1
+    restart vendor.usb-hal-1-3
+
+on property:sys.usb.configfs=1
+    setprop sys.usb.controller musb-hdrc
+    start vendor.oceanm-usb-adb-keep
+
+on property:init.svc.bootanim=running
+    start vendor.oceanm-usb-adb-keep
+
+on property:init.svc.bootanim=stopping
+    start vendor.oceanm-usb-adb-keep
+
+on property:init.svc.zygote=running
+    start vendor.oceanm-usb-adb-keep
+
+on property:sys.usb.state=CONFIGURED
+    start vendor.oceanm-usb-adb-keep
+
+on property:sys.boot_completed=1
+    stop vendor.usb-hal-1-1
+    start vendor.oceanm-usb-desktop

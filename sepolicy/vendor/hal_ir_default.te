@@ -1,0 +1,3 @@
+# AOSP android.hardware.ir-service.example runs as hal_ir_default and opens
+# OEM consumerir.mt6885 → /dev/irtx (stock allow mirrored).
+allow hal_ir_default irtx_device:chr_file rw_file_perms;

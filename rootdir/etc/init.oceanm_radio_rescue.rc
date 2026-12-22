@@ -1,0 +1,18 @@
+# Radio rescue — DSDS only. Do NOT bake fixed raf1/raf2.
+#
+# Dual LTE needs stock persist.vendor.radio.mtk_ps2_rat=N/L/W/G (see vendor.prop)
+# and ro.hw.country=cn (see system.prop). RIL then recomputes secondary RAF.
+# Forcing raf2 every boot previously fought capability switch.
+#
+# Still forbidden: msimmode=dsda + dual-NR RAF on both stacks + AT+EDSDA
+# (caused MD EE / nvdata corruption).
+on post-fs-data
+    setprop persist.radio.multisim.config dsds
+    setprop persist.vendor.radio.msimmode dsds
+    setprop persist.vendor.radio.nrslot 1
+    setprop persist.vendor.radio.rilj_nw_type1 33
+    setprop persist.vendor.radio.rilj_nw_type2 33
+    # 3 → convertNrOptToMd → E5GOPT=7 (SA+NSA) on the data slot only.
+    # 2 is rewritten to 1 by RIL. Do not enable dual-NR / EDSDA / baked raf.
+    setprop persist.vendor.radio.rilj_nr_opt 3
+    setprop vendor.ril.enablecapability 0

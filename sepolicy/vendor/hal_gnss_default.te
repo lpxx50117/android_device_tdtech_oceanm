@@ -1,0 +1,7 @@
+# MTK GNSS HAL ↔ mnld abstract datagram sockets (mtk_hal2mnl / mnl2hal).
+# Without sendto, IGnss registers but never drives the chip → 0 SV / no fix.
+allow hal_gnss_default mnld:unix_dgram_socket sendto;
+
+# Optional data dir sockets under /data/vendor/gps (stock labels may vary).
+allow hal_gnss_default vendor_data_file:dir create_dir_perms;
+allow hal_gnss_default vendor_data_file:sock_file create_file_perms;

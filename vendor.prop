@@ -1,0 +1,46 @@
+# From stock vendor + bringup overrides
+ro.vendor.mediatek.platform=MT6885
+# Prefer mali (egl.cfg); meow pulls vendor.mediatek.hardware.qt and failed to load.
+ro.hardware.egl=mali
+ro.opengles.version=196610
+# Tinyalsa oceanm HAL (OEM audio.primary.mt6885 is A10 ABI-broken on A17).
+ro.hardware.audio.primary=oceanm
+
+ro.vendor.mtk_f2fs_enable=1
+ro.vendor.wlan.gen=gen4m
+ro.vendor.radio.max.multisim=dsds
+ro.telephony.default_network=33,33
+# Data-slot 5G SA+NSA. RIL ForceUpdateNrOptFromProp maps 3 → AT+E5GOPT=7.
+# Non-NR slot stays NSA (E5GOPT=5). Dual-NR / EDSDA remain forbidden.
+persist.vendor.radio.rilj_nr_opt=3
+# Dual-SIM LTE: stock RAT caps. RIL recomputes raf*; do NOT bake raf*/EDSDA.
+# persist.vendor.radio.mtk_ps2_rat must contain 'L' or Dual LTE stays off.
+ro.vendor.mtk_protocol1_rat_config=N/C/Lf/Lt/W/G
+ro.vendor.mtk_ps1_rat=N/C/Lf/Lt/W/G
+persist.vendor.radio.mtk_ps2_rat=N/L/W/G
+persist.vendor.radio.mtk_ps3_rat=G
+persist.vendor.mtk_sim_switch_policy=2
+persist.vendor.radio.smart.data.switch=1
+ro.vendor.mtk_md1_support=25
+ro.vendor.mtk_ril_mode=c6m_1rild
+# Camera P1 bufnum: stock values lived only in proprietary vendor/build.prop,
+# which is NOT installed (AOSP regenerates vendor/build.prop). Without these,
+# P1StreamInfoBuilder::queryMinBufNum property_get default -1 → assert abort.
+persist.vendor.camera3.pipeline.bufnum.min.high_ram.fdyuv=6
+persist.vendor.camera3.pipeline.bufnum.min.low_ram.fdyuv=6
+persist.vendor.camera3.pipeline.bufnum.min.high_ram.imgo=7
+persist.vendor.camera3.pipeline.bufnum.min.low_ram.imgo=6
+persist.vendor.camera3.pipeline.bufnum.base.imgo=4
+persist.vendor.camera3.pipeline.bufnum.min.high_ram.lcso=7
+persist.vendor.camera3.pipeline.bufnum.min.low_ram.lcso=6
+persist.vendor.camera3.pipeline.bufnum.base.lcso=13
+persist.vendor.camera3.pipeline.bufnum.min.high_ram.rrzo=7
+persist.vendor.camera3.pipeline.bufnum.min.low_ram.rrzo=6
+persist.vendor.camera3.pipeline.bufnum.base.rrzo=4
+persist.vendor.camera3.pipeline.bufnum.min.high_ram.rsso=7
+persist.vendor.camera3.pipeline.bufnum.min.low_ram.rsso=6
+persist.vendor.camera3.pipeline.bufnum.base.rsso=5
+# Bringup USB props live in system.prop — vendor_init cannot set
+# persist.sys.usb.config (AVC → system_prop, enforcing).
+ro.adb.secure=0
+sys.usb.controller=musb-hdrc

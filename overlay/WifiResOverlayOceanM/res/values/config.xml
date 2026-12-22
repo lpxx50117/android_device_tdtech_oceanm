@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A17 SoftAP/STA band gate. Replaces dual_band; default is false, which
+         rejects 5GHz SoftAP even though STA already associates on 5GHz. -->
+    <bool name="config_wifi5ghzSupport">true</bool>
+    <!-- CN non-DFS 5GHz SoftAP channels. Empty AOSP default plus the old
+         5ghzSupport=false left SupportedChannelListIn5g empty. -->
+    <string name="config_wifiSoftap5gChannelList">36-48,149-165</string>
+    <!-- Avoid auto-adding SAE on WPA2-only APs; failures get mislabeled as wrong password. -->
+    <bool name="config_wifiSaeUpgradeEnabled">false</bool>
+    <!-- Screen-off suspend/PS stay available. The Settings switch
+         "待机时保持 WLAN 连接" defaults on and holds the link; turning it off
+         lets the framework use these defaults again. -->
+    <bool name="config_wifiSuspendOptimizationsEnabled">true</bool>
+    <bool name="config_wifiStaPowerSaveEnabled">true</bool>
+    <bool name="config_wifiStandbyKeepConnectedSupported">true</bool>
+    <!-- Hardware PNO returns "not supported" on gen4m/wifi_ext (WifiScanner
+         REASON_INVALID_REQUEST). Without Software PNO, screen-off + disconnected
+         never auto-joins until the next screen-on single scan. -->
+    <bool name="config_wifiSwPnoEnabled">true</bool>
+    <!-- Boot: first scan often empty/incomplete while WLAN + country settle;
+         default 20/40/80s feels like "Wi‑Fi not ready". Retry sooner. -->
+    <integer-array name="config_wifiDisconnectedScanIntervalScheduleSec">
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>40</item>
+    </integer-array>
+</resources>

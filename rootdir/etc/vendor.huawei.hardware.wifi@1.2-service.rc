@@ -1,0 +1,17 @@
+# Override stock oneshot+disabled lazy HAL: init FindInterface/start was
+# failing (ctl.interface_start 0x20) while binary stayed unlabeled vendor_file.
+# Label is in sepolicy/vendor/file_contexts; start with class hal.
+service wifi_ext /vendor/bin/hw/vendor.huawei.hardware.wifi@1.2-service
+    interface android.hardware.wifi@1.0::IWifi default
+    interface android.hardware.wifi@1.3::IWifi default
+    interface vendor.huawei.hardware.wifi@1.1::IHwWifiExt default
+    interface vendor.huawei.hardware.wifi@1.2::IHwWifiExt default
+    class hal
+    capabilities NET_ADMIN NET_RAW SYS_MODULE
+    user wifi
+    group wifi gps dhcp inet net_raw net_admin
+    # Avoid crash-loop binder spam while VINTF/HAL settle (oneshot + start on boot).
+    oneshot
+
+on property:sys.boot_completed=1
+    start wifi_ext

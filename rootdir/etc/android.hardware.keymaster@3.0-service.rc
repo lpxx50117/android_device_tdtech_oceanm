@@ -1,0 +1,9 @@
+# Stock keymaster@3.0 binary was never extracted; keep the service name defined
+# but disabled so early_hal does not spam missing-binary errors. Keystore uses
+# android.hardware.security.keymint-service.nonsecure instead.
+service vendor.keymaster-3-0 /system/bin/true
+    class early_hal
+    user system
+    group system
+    disabled
+    oneshot

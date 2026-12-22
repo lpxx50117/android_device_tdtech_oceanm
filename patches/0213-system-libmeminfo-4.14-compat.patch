@@ -1,0 +1,101 @@
+diff --git a/sysmeminfo.cpp b/sysmeminfo.cpp
+index c014987..6fdf614 100644
+--- a/sysmeminfo.cpp
++++ b/sysmeminfo.cpp
+@@ -411,14 +411,35 @@ bool ReadDmabufHeapTotalExportedKb(
+     return true;
+ }
+ 
+-bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t>* out) {
+ #if defined(__ANDROID__) && !defined(__ANDROID_APEX__) && !defined(__ANDROID_VNDK__)
+-    static constexpr const char kBpfGpuMemTotalMap[] = "/sys/fs/bpf/map_gpuMem_gpu_mem_total_map";
++namespace {
++constexpr const char kBpfGpuMemTotalMap[] = "/sys/fs/bpf/map_gpuMem_gpu_mem_total_map";
++
++// Prefer init() over the path ctor: missing gpuMem maps must not abort system_server
++// via BpfMapRO::abortOnMismatch on kernels without the gpuMem BPF program.
++bpf::BpfMapRO<uint64_t, uint64_t>* getGpuMemTotalMapOnce() {
++    static bpf::BpfMapRO<uint64_t, uint64_t> map;
++    static bool attempted = false;
++    static bool ok = false;
++    if (!attempted) {
++        attempted = true;
++        auto initRes = map.init(kBpfGpuMemTotalMap);
++        if (!initRes.ok()) {
++            LOG(WARNING) << "M40: continuing without GPU mem BPF map " << kBpfGpuMemTotalMap
++                         << ": " << initRes.error().message();
++            return nullptr;
++        }
++        ok = true;
++    }
++    return ok ? &map : nullptr;
++}
++}  // namespace
++#endif
+ 
+-    // Use the read-only wrapper BpfMapRO to properly retrieve the read-only map.
+-    auto map = bpf::BpfMapRO<uint64_t, uint64_t>(kBpfGpuMemTotalMap);
+-    if (!map.isValid()) {
+-        LOG(ERROR) << "Can't open file: " << kBpfGpuMemTotalMap;
++bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t>* out) {
++#if defined(__ANDROID__) && !defined(__ANDROID_APEX__) && !defined(__ANDROID_VNDK__)
++    auto* map = getGpuMemTotalMapOnce();
++    if (!map) {
+         return false;
+     }
+ 
+@@ -428,7 +449,7 @@ bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t
+     }
+     out->clear();
+ 
+-    auto map_key = map.getFirstKey();
++    auto map_key = map->getFirstKey();
+     if (!map_key.ok()) {
+         return true;
+     }
+@@ -437,7 +458,7 @@ bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t
+         uint64_t key = map_key.value();
+         uint32_t pid = key;  // BPF Key [32-bits GPU ID | 32-bits PID]
+ 
+-        auto gpu_mem = map.readValue(key);
++        auto gpu_mem = map->readValue(key);
+         if (!gpu_mem.ok()) {
+             LOG(ERROR) << "Invalid file format: " << kBpfGpuMemTotalMap;
+             return false;
+@@ -450,7 +471,7 @@ bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t
+             iter->second += gpu_mem.value() / 1024;
+         }
+ 
+-        map_key = map.getNextKey(key);
++        map_key = map->getNextKey(key);
+     } while (map_key.ok());
+ 
+     return true;
+@@ -462,21 +483,20 @@ bool ReadPerProcessGpuMem([[maybe_unused]] std::unordered_map<uint32_t, uint64_t
+ bool ReadProcessGpuUsageKb([[maybe_unused]] uint32_t pid, [[maybe_unused]] uint32_t gpu_id,
+                            uint64_t* size) {
+ #if defined(__ANDROID__) && !defined(__ANDROID_APEX__) && !defined(__ANDROID_VNDK__)
+-    static constexpr const char kBpfGpuMemTotalMap[] = "/sys/fs/bpf/map_gpuMem_gpu_mem_total_map";
+-
+     uint64_t gpu_mem;
+ 
+     // BPF Key [32-bits GPU ID | 32-bits PID]
+     uint64_t kBpfKeyGpuUsage = ((uint64_t)gpu_id << 32) | pid;
+ 
+-    // Use the read-only wrapper BpfMapRO to properly retrieve the read-only map.
+-    auto map = bpf::BpfMapRO<uint64_t, uint64_t>(kBpfGpuMemTotalMap);
+-    if (!map.isValid()) {
+-        LOG(ERROR) << "Can't open file: " << kBpfGpuMemTotalMap;
++    auto* map = getGpuMemTotalMapOnce();
++    if (!map) {
++        if (size) {
++            *size = 0;
++        }
+         return false;
+     }
+ 
+-    auto res = map.readValue(kBpfKeyGpuUsage);
++    auto res = map->readValue(kBpfKeyGpuUsage);
+ 
+     if (res.ok()) {
+         gpu_mem = res.value();

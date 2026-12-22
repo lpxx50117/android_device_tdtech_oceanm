@@ -1,0 +1,14 @@
+<!-- MTK FM HIDL — fm_hidl_service registers as instance "fm_hidl_service".
+     Without this, registerAsService aborts (SIGABRT) on A17. Do NOT declare
+     vendor.huawei.hardware.fm here (fm-1-0 crashes on M40). -->
+<manifest version="1.0" type="device">
+    <hal format="hidl">
+        <name>vendor.mediatek.hardware.fm</name>
+        <transport>hwbinder</transport>
+        <version>1.0</version>
+        <interface>
+            <name>IFmRadio</name>
+            <instance>fm_hidl_service</instance>
+        </interface>
+    </hal>
+</manifest>

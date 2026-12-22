@@ -1,0 +1,9 @@
+// libui_shim is system_ext_specific + vendor_available; PRODUCT_PACKAGES
+// libui_shim alone only ships the system_ext copy. MTK OMX (vendor
+// namespace) DT_NEEDED libui_shim.so, so pull the vendor variant explicitly.
+cc_library_shared {
+    name: "libui_shim_vendor_pull",
+    vendor: true,
+    shared_libs: ["libui_shim"],
+    srcs: ["empty.c"],
+}

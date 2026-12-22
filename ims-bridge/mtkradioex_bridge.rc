@@ -1,0 +1,5 @@
+service mtkradioex_bridge /vendor/bin/mtkradioex_bridge
+    class main
+    user radio
+    group radio
+    capabilities BLOCK_SUSPEND

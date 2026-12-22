@@ -1,0 +1,32 @@
+# Network Signal Guru / CellularPro need MD log / DHL nodes and the
+# emdlogger unix socket used by startMTKLogging.
+
+allow untrusted_app_all ccci_mdl_device:chr_file rw_file_perms;
+allow platform_app ccci_mdl_device:chr_file rw_file_perms;
+allow shell ccci_mdl_device:chr_file rw_file_perms;
+
+allow untrusted_app_all mdlog_device:chr_file rw_file_perms;
+allow platform_app mdlog_device:chr_file rw_file_perms;
+allow shell mdlog_device:chr_file rw_file_perms;
+
+allow untrusted_app_all ccci_device:chr_file rw_file_perms;
+allow platform_app ccci_device:chr_file rw_file_perms;
+allow shell ccci_device:chr_file rw_file_perms;
+
+allow untrusted_app_all emdlogger:unix_stream_socket { connectto read write getattr getopt shutdown };
+allow platform_app emdlogger:unix_stream_socket { connectto read write getattr getopt shutdown };
+allow shell emdlogger:unix_stream_socket { connectto read write getattr getopt shutdown };
+
+# emdlogger is a platform domain; vendor policy grants the MD device nodes.
+allow emdlogger ccci_device:chr_file rw_file_perms;
+allow emdlogger ccci_mdl_device:chr_file rw_file_perms;
+allow emdlogger mdlog_device:chr_file rw_file_perms;
+allow emdlogger mdlog_data_file:dir { create_dir_perms relabelto };
+allow emdlogger mdlog_data_file:file create_file_perms;
+allow emdlogger mdlog_data_file:fifo_file create_file_perms;
+allow untrusted_app_all mdlog_data_file:dir r_dir_perms;
+allow untrusted_app_all mdlog_data_file:file r_file_perms;
+allow emdlogger vendor_file:dir r_dir_perms;
+allow emdlogger vendor_file:file r_file_perms;
+allow emdlogger vendor_configs_file:dir r_dir_perms;
+allow emdlogger vendor_configs_file:file r_file_perms;

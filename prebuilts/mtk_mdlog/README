@@ -1,0 +1,5 @@
+MTK MD log stack from OceanM EMUI12 /system:
+- emdlogger1 + libccci_util_sys + libmdloggerrecycle
+- DebugLoggerUI (com.debug.loggerui)
+
+Stock dump has no separate mdlogger binary. CellularPro / NSG use emdlogger as partner.

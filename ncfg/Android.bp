@@ -1,0 +1,19 @@
+cc_binary {
+    name: "oceanm_ncfg",
+    vendor: true,
+    init_rc: ["oceanm_ncfg.rc"],
+    srcs: [
+        "oceanm_ncfg.cpp",
+    ],
+    shared_libs: [
+        "android.hidl.manager@1.0",
+        "libbase",
+        "libhidlbase",
+        "liblog",
+        "libutils",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+    ],
+}

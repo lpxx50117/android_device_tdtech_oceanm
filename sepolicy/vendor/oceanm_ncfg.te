@@ -1,0 +1,17 @@
+type oceanm_ncfg, domain;
+type oceanm_ncfg_exec, exec_type, file_type, vendor_file_type;
+type huawei_radio_hwservice, hwservice_manager_type;
+
+init_daemon_domain(oceanm_ncfg)
+hwbinder_use(oceanm_ncfg)
+
+allow oceanm_ncfg huawei_radio_hwservice:hwservice_manager find;
+binder_call(oceanm_ncfg, rild)
+binder_call(rild, oceanm_ncfg)
+
+get_prop(oceanm_ncfg, radio_prop)
+get_prop(oceanm_ncfg, telephony_status_prop)
+get_prop(oceanm_ncfg, hwservicemanager_prop)
+
+# Bring-up: keep permissive until NCFG find/call denials are fully mapped.
+permissive oceanm_ncfg;

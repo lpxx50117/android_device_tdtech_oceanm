@@ -1,0 +1,22 @@
+# Unique RC name so COPY uniquify cannot keep stock init.cccifsd.rc.
+on post-fs-data
+    mkdir /data/vendor/ccci_cfg 0770 system radio
+    restorecon /data/vendor/ccci_cfg
+    restorecon /vendor/bin/oceanm_ccci_fsd.sh
+    restorecon /vendor/bin/ccci_fsd
+
+service vendor.ccci_fsd /vendor/bin/oceanm_ccci_fsd.sh 0
+    user radio
+    group radio system
+    class core
+    priority -20
+    ioprio rt 4
+    oneshot
+    override
+
+service vendor.ccci3_fsd /vendor/bin/oceanm_ccci_fsd.sh 2
+    user radio
+    group radio system
+    class core
+    oneshot
+    override

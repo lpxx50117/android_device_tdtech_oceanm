@@ -1,0 +1,4 @@
+filegroup {
+    name: "libxcollie_stub_srcs",
+    srcs: ["xcollie_stub.c"],
+}

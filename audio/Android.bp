@@ -1,0 +1,30 @@
+// Tinyalsa primary HAL for OceanM (mt6885-mt6359).
+// OEM audio.primary.mt6885 is A10-only (ABI break on A17 libmedia_helper /
+// power HIDL) and previously hung boot — do not load it.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_library_shared {
+    name: "audio.primary.oceanm",
+    relative_install_path: "hw",
+    proprietary: true,
+    srcs: ["audio_hw.c"],
+    header_libs: [
+        "libhardware_headers",
+        "libaudio_system_headers",
+    ],
+    shared_libs: [
+        "liblog",
+        "libcutils",
+        "libutils",
+        "libtinyalsa",
+        "libaudioutils",
+        "libdl",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wno-unused-parameter",
+    ],
+}

@@ -1,0 +1,7 @@
+# Override stock: wrap so Basename/Trim compat is always preloaded.
+# (setenv LD_PRELOAD alone does not stick — nvram_daemon dies at linker.)
+service nvram_daemon /vendor/bin/oceanm_nvram_daemon.sh
+    class core
+    user root
+    group system radio wifi audio bluetooth media
+    oneshot

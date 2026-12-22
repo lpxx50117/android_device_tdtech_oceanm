@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep model_info as "Model"/型号; extras live under hardware_info_category_title -->
+    <string name="hardware_info_category_title">Hardware info</string>
+    <string name="hardware_info_total_memory">RAM</string>
+    <string name="hardware_info_total_storage">Storage</string>
+    <string name="hardware_info_soc">SoC</string>
+    <string name="config_hardware_info_soc" translatable="false">Mediatek Dimensity 1000+ (MT6889)</string>
+</resources>

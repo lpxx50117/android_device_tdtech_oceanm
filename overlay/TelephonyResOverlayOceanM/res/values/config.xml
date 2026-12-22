@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Product overlays apply after vendor overlays. TelephonyOverlayIms is
+         vendor and loses to mtk-ims-telephony. Keep MMTEL on ImsStack. -->
+    <string name="config_ims_mmtel_package" translatable="false">com.android.imsstack</string>
+    <!-- CarrierSettings is required by generic-ims and points carrier config at
+         com.android.carriersettings, which has no mainland CMCC protobuf.
+         Stay on CarrierConfig so vendor.xml VoLTE flags remain live. -->
+    <string name="platform_carrier_config_package" translatable="false">com.android.carrierconfig</string>
+</resources>

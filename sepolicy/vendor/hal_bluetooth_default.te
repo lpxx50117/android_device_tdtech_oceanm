@@ -1,0 +1,8 @@
+# MTK bluetooth@1.0-service-mediatek.
+# Polls vendor.service.nvram_init (vendor_radio_prop) while bringing up
+# firmware; denials stall ~5s and com.android.bluetooth times out at ~3s.
+get_prop(hal_bluetooth_default, vendor_mtk_wmt_prop)
+get_prop(hal_bluetooth_default, vendor_radio_prop)
+
+# /dev/stpbt + /dev/fw_log_bt (file_contexts → hci_attach_dev)
+allow hal_bluetooth_default hci_attach_dev:chr_file rw_file_perms;

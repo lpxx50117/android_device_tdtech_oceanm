@@ -1,0 +1,130 @@
+diff --git a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+index 66ceb4aa4..7494dcd9b 100644
+--- a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+@@ -108,8 +108,13 @@ MakeCurrentResult SkiaOpenGLPipeline::makeCurrent() {
+ }
+ 
+ Frame SkiaOpenGLPipeline::getFrame() {
+-    LOG_ALWAYS_FATAL_IF(mEglSurface == EGL_NO_SURFACE,
+-                        "drawRenderNode called on a context with no surface!");
++    // M40: when mali_gralloc/ion mapping fails, surface creation falls back to
++    // EGL_NO_SURFACE. Soft-skip the frame instead of aborting SystemUI/Launcher
++    // into a black-screen crash loop.
++    if (mEglSurface == EGL_NO_SURFACE) {
++        ALOGE("M40: drawRenderNode with no surface; skipping frame");
++        return Frame(0, 0, 0);
++    }
+     return mEglManager.beginFrame(mEglSurface);
+ }
+ 
+diff --git a/libs/hwui/renderthread/CanvasContext.cpp b/libs/hwui/renderthread/CanvasContext.cpp
+index 4f4223833..223c8498d 100644
+--- a/libs/hwui/renderthread/CanvasContext.cpp
++++ b/libs/hwui/renderthread/CanvasContext.cpp
+@@ -730,6 +730,17 @@ void CanvasContext::draw(bool solelyTextureViewUpdates) {
+     mCurrentFrameInfo->markIssueDrawCommandsStart();
+ 
+     Frame frame = getFrame();
++    // M40: SkiaOpenGLPipeline soft-returns a 0x0 frame when EGL surface is missing
++    // (gralloc/ion map failure). Skip drawing instead of proceeding into a crash.
++    if (frame.width() <= 0 || frame.height() <= 0) {
++        ALOGE("M40: skip draw; invalid frame size %dx%d", frame.width(), frame.height());
++        waitOnFences();
++        for (auto& func : mFrameCommitCallbacks) {
++            std::invoke(func, false /* didProduceBuffer */);
++        }
++        mFrameCommitCallbacks.clear();
++        return;
++    }
+ 
+     SkRect windowDirty = computeDirtyRect(frame, &dirty);
+ 
+diff --git a/libs/hwui/renderthread/EglManager.cpp b/libs/hwui/renderthread/EglManager.cpp
+index 60104452f..5a048acdd 100644
+--- a/libs/hwui/renderthread/EglManager.cpp
++++ b/libs/hwui/renderthread/EglManager.cpp
+@@ -607,8 +607,13 @@ void EglManager::damageFrame(const Frame& frame, const SkRect& dirty) {
+         EGLint rects[4];
+         frame.map(dirty, rects);
+         if (!eglSetDamageRegionKHR(mEglDisplay, frame.mSurface, rects, 1)) {
+-            LOG_ALWAYS_FATAL("Failed to set damage region on surface %p, error=%s",
+-                             (void*)frame.mSurface, eglErrorString());
++            // M40/Mali: driver reports EGL_KHR_partial_update but rejects damage
++            // regions with EGL_BAD_ACCESS. Soft-fail and stop using setDamage so
++            // SystemUI/Launcher are not killed into a black screen after bootanim.
++            ALOGE("M40: eglSetDamageRegionKHR failed on surface %p (%s); "
++                  "disabling partial damage",
++                  (void*)frame.mSurface, eglErrorString());
++            EglExtensions.setDamage = false;
+         }
+     }
+ #endif
+diff --git a/services/core/java/com/android/server/ConsumerIrService.java b/services/core/java/com/android/server/ConsumerIrService.java
+index 63dbaa5b3..8c643fd13 100644
+--- a/services/core/java/com/android/server/ConsumerIrService.java
++++ b/services/core/java/com/android/server/ConsumerIrService.java
+@@ -52,7 +52,9 @@ public class ConsumerIrService extends IConsumerIrService.Stub {
+ 
+         if (mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CONSUMER_IR)) {
+             if (!mHasNativeHal) {
+-                throw new RuntimeException("FEATURE_CONSUMER_IR present, but no IR HAL loaded!");
++                // M40 bring-up: OEM feature XML + HIDL IR only; AIDL IConsumerIr
++                // absent. Do not abort system_server — treat as no emitter.
++                Slog.w(TAG, "FEATURE_CONSUMER_IR present, but no AIDL IR HAL; disabling");
+             }
+         } else if (mHasNativeHal) {
+             throw new RuntimeException("IR HAL present, but FEATURE_CONSUMER_IR is not set!");
+diff --git a/services/core/java/com/android/server/display/mode/DisplayModeDirector.java b/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
+index a6335473b..65dd643af 100644
+--- a/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
++++ b/services/core/java/com/android/server/display/mode/DisplayModeDirector.java
+@@ -1278,10 +1278,19 @@ public class DisplayModeDirector {
+             // so, enable the brightness observer. The logic here is more complicated and fragile
+             // than necessary, and we should improve it. See b/156304339 for more info.
+             if (!isVrrSupportedLocked(displayId)) {
++                // AOSP votes physical [0, peak] so idle can drop; on non-seamless
++                // panels that is a full modeset and janks UI transitions. Honor
++                // min as the physical floor when seamless switching is unsupported.
++                float maxPhysical = Math.max(minRefreshRate, peakRefreshRate);
++                float minPhysical = 0f;
++                if (!mContext.getResources().getBoolean(
++                        com.android.internal.R.bool
++                                .config_supportsSeamlessRefreshRateSwitching)) {
++                    minPhysical = minRefreshRate;
++                }
+                 Vote peakVote = peakRefreshRate == 0f
+                         ? null
+-                        : Vote.forPhysicalRefreshRates(0f,
+-                                Math.max(minRefreshRate, peakRefreshRate));
++                        : Vote.forPhysicalRefreshRates(minPhysical, maxPhysical);
+                 mVotesStorage.updateVote(displayId, Vote.PRIORITY_USER_SETTING_PEAK_REFRESH_RATE,
+                         peakVote);
+             } else { // VRR supported: remove any refresh rate limitations.
+diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
+index 5d9e51289..d7f9ad062 100644
+--- a/services/core/java/com/android/server/power/hint/HintManagerService.java
++++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
+@@ -331,6 +331,22 @@ public final class HintManagerService extends SystemService {
+                 throw new IllegalStateException("Could not contact PowerHAL!", e);
+             }
+         }
++        // M40 bring-up: OEM only ships legacy HIDL power/mtkpower; AIDL IPower may
++        // be absent → mSupportInfo stays null and NPE kills system_server.
++        if (mSupportInfo == null || mSupportInfo.headroom == null) {
++            SupportInfo fallback = new SupportInfo();
++            fallback.usesSessions = false;
++            fallback.boosts = 0;
++            fallback.modes = 0;
++            fallback.sessionHints = 0;
++            fallback.sessionModes = 0;
++            fallback.sessionTags = 0;
++            fallback.headroom = new SupportInfo.HeadroomSupportInfo();
++            fallback.headroom.isCpuSupported = false;
++            fallback.headroom.isGpuSupported = false;
++            fallback.compositionData = new SupportInfo.CompositionDataSupportInfo();
++            mSupportInfo = fallback;
++        }
+         if (mSupportInfo.headroom.isCpuSupported) {
+             mCpuHeadroomCache = new HeadroomCache<>(2, mSupportInfo.headroom.cpuMinIntervalMillis);
+             mUidToLastUserModeJiffies = new ArrayMap<>();

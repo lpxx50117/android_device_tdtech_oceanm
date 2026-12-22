@@ -1,0 +1,18 @@
+diff --git a/DnsProxyListener.cpp b/DnsProxyListener.cpp
+index f55d2c5..04bbba1 100644
+--- a/DnsProxyListener.cpp
++++ b/DnsProxyListener.cpp
+@@ -717,7 +717,12 @@ DnsProxyListener::DnsProxyListener() : FrameworkListener(SOCKET_NAME) {
+     mGetDnsNetIdCommand = std::make_unique<GetDnsNetIdCommand>();
+     registerCmd(mGetDnsNetIdCommand.get());
+ 
+-    if (ADnsHelper_init()) abort();
++    // M40 bring-up: OEM 4.14 cannot load V+ DNS BPF maps; abort() here
++    // crash-loops netd after BandwidthController soft-fail. Continue without
++    // UID networking BPF helper (DNS still works; per-UID block degraded).
++    if (ADnsHelper_init()) {
++        LOG(ERROR) << "ADnsHelper_init failed; continuing without DNS BPF helper";
++    }
+ }
+ 
+ void DnsProxyListener::Handler::spawn() {

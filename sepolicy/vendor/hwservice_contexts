@@ -1,0 +1,12 @@
+# Huawei FM Control HAL (EMUI wrapper over MTK IFmRadio)
+vendor.huawei.hardware.fm::IFmControl u:object_r:huawei_fm_hwservice:s0
+# MTK FM Radio HIDL
+vendor.mediatek.hardware.fm::IFmRadio u:object_r:mtk_hal_fm_hwservice:s0
+# MTK RadioEx IMS bridge HIDL
+vendor.mediatek.hardware.mtkradioex::IMtkRadioEx u:object_r:mtkradioex_hwservice:s0
+# Huawei OEM radio HIDL used for NCFG / sendSimMatchedOperatorInfo
+vendor.huawei.hardware.radio::IRadio u:object_r:huawei_radio_hwservice:s0
+# SN100 registers Huawei NFC extras alongside INfc
+vendor.huawei.hardware.nfc::IHWNfc u:object_r:hal_nfc_hwservice:s0
+vendor.huawei.hardware.nxpnfc::INxpNfc u:object_r:hal_nfc_hwservice:s0
+

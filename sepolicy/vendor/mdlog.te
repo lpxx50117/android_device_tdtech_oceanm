@@ -1,0 +1,5 @@
+# MD logger device / data types (subset of mediatek sepolicy_vndr).
+type ccci_mdl_device, dev_type;
+type mdlog_device, dev_type;
+# /data/mdlog is outside /data/vendor; sepolicy_test requires core_data_file_type.
+type mdlog_data_file, file_type, data_file_type, core_data_file_type;

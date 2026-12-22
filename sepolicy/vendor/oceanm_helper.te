@@ -1,0 +1,53 @@
+# Bring-up oneshot shell helpers started by init (USB adb keep, data-sub rescue,
+# refresh-rate seed, …). Without a dedicated exec type they stay vendor_file and
+# init refuses: "incorrect label or no domain transition".
+type oceanm_helper, domain;
+type oceanm_helper_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(oceanm_helper)
+
+# Permissive until AVCs for configfs/ctl/setprop are fully mapped — second-screen
+# ADB keep must not die on a missed allow.
+permissive oceanm_helper;
+
+# Still declare the common ops so we can drop permissive later.
+set_prop(oceanm_helper, exported_system_prop)
+set_prop(oceanm_helper, exported_default_prop)
+set_prop(oceanm_helper, ctl_default_prop)
+set_prop(oceanm_helper, ctl_start_prop)
+set_prop(oceanm_helper, ctl_stop_prop)
+get_prop(oceanm_helper, exported_system_prop)
+get_prop(oceanm_helper, exported_default_prop)
+# sys.usb.controller / sys.usb.configfs live in usb_control_prop.
+get_prop(oceanm_helper, usb_control_prop)
+set_prop(oceanm_helper, usb_control_prop)
+get_prop(oceanm_helper, boot_status_prop)
+
+allow oceanm_helper vendor_shell_exec:file rx_file_perms;
+allow oceanm_helper toolbox_exec:file rx_file_perms;
+allow oceanm_helper system_file:file rx_file_perms;
+
+allow oceanm_helper configfs:dir { create getattr read open search write add_name remove_name };
+allow oceanm_helper configfs:file { create getattr open read write setattr };
+allow oceanm_helper configfs:lnk_file { create getattr open read write unlink setattr };
+
+allow oceanm_helper self:capability { dac_override dac_read_search sys_admin };
+
+# refresh-rate seed: `cmd settings` → servicemanager → system_server.
+# Without this, get returns "Failure calling service…" and we mis-parse peak→60.
+binder_use(oceanm_helper)
+binder_call(oceanm_helper, system_server)
+allow oceanm_helper servicemanager:service_manager list;
+allow oceanm_helper system_server:service_manager find;
+allow oceanm_helper system_server:fifo_file rw_file_perms;
+
+# Panel fps sysfs + GED caps (gx_dfps / fps_upper_bound).
+allow oceanm_helper sysfs:file rw_file_perms;
+allow oceanm_helper sysfs:dir r_dir_perms;
+allow oceanm_helper debugfs:file rw_file_perms;
+allow oceanm_helper debugfs:dir r_dir_perms;
+allow oceanm_helper proc:file rw_file_perms;
+
+# Park MD logger autostart after boot so CellularPro can attach.
+allow oceanm_helper mdlog_data_file:dir create_dir_perms;
+allow oceanm_helper mdlog_data_file:file create_file_perms;

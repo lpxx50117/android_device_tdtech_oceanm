@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer name="config_screenBrightnessSettingMinimum">1</integer>
+    <bool name="config_supportAutoRotation">true</bool>
+    <!-- Bring-up: real capacity unread → never treat as dead battery. -->
+    <bool name="config_shutdownIfNoPower">false</bool>
+    <!-- Lockscreen follows AOSP/Lineage default (enabled). -->
+    <bool name="config_disableLockscreenByDefault">false</bool>
+    <!-- AOSP default is false; without this WM reports no nav bar → no
+         NavigationBar window, EdgeBackGestureHandler never attaches (L/R
+         back dead), and Settings hides system-navigation / 3-button. -->
+    <bool name="config_showNavigationBar">true</bool>
+
+    <!-- Transparent left placeholder matching stock EMUI notch 184×112.
+         Origin is display-center top edge: M-356 → x=184 on 1080p, then
+         left 184px → rect [0,0]-[184,112]. fill=false → no software black;
+         insets push clock/status icons to the right of the hole. -->
+    <string translatable="false" name="config_mainBuiltInDisplayCutout">M-356,112l-184,0l0,-112l184,0z</string>
+    <string translatable="false" name="config_mainBuiltInDisplayCutoutRectApproximation">@string/config_mainBuiltInDisplayCutout</string>
+    <bool name="config_fillMainBuiltInDisplayCutout">false</bool>
+
+    <!-- HR motherboard+panel SKU (e.g. 1370 / 190_c06) advertises 60+90 via
+         lcd_fps_scence. Non-HR (e.g. 1360) has no 90Hz DT cmds — HWC only
+         exposes 60, stock Settings hides the menu (hw_screen_high_freq≤60).
+         Peak=90 is the HR default; DM clamps to available modes on non-HR. -->
+    <integer name="config_defaultRefreshRate">90</integer>
+    <integer name="config_defaultPeakRefreshRate">90</integer>
+    <!-- Panel fps switch is lcd_fps_scence modeset, not VRR seamless. -->
+    <bool name="config_supportsSeamlessRefreshRateSwitching">false</bool>
+
+    <!-- ACCDET exposes SW_HEADPHONE_INSERT / SW_MICROPHONE_INSERT on
+         /dev/input/event0; WiredAccessoryManager needs input events. -->
+    <bool name="config_useDevInputEventForAudioJack">true</bool>
+
+    <!-- AOSP default is false. VoLTE platform support must not depend only on
+         persist.dbg.volte_avail_ovr. -->
+    <bool name="config_device_volte_available">true</bool>
+    <bool name="config_device_vt_available">true</bool>
+</resources>

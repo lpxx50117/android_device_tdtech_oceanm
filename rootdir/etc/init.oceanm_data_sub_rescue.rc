@@ -1,0 +1,10 @@
+# Retarget default data subscription if it points at a removed SIM.
+service vendor.oceanm-data-sub /vendor/bin/oceanm_data_sub_rescue.sh
+    class late_start
+    user root
+    group root radio system
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start vendor.oceanm-data-sub

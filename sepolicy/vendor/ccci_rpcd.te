@@ -1,0 +1,14 @@
+# MTK CCCI RPC daemon — modem RPC channel used by RIL stack.
+
+type ccci_rpcd, domain;
+type ccci_rpcd_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(ccci_rpcd)
+
+allow ccci_rpcd ccci_device:chr_file rw_file_perms;
+allow ccci_rpcd vendor_file:dir r_dir_perms;
+allow ccci_rpcd vendor_file:file r_file_perms;
+allow ccci_rpcd vendor_data_file:dir create_dir_perms;
+allow ccci_rpcd vendor_data_file:file create_file_perms;
+
+permissive ccci_rpcd;

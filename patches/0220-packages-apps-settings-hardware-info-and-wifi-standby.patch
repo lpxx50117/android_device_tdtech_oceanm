@@ -1,0 +1,337 @@
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+index 2f9b8a6..f127502 100644
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -1029,6 +1029,8 @@
+     <string name="wifi_wakeup_summary" msgid="5778059083790221465">"附近有已保存的高质量网络（如家用网络）时自动重新开启 WLAN"</string>
+     <string name="wifi_wakeup_summary_no_location" msgid="681323616606485096">"无法使用，因为位置信息服务已关闭。请开启"<annotation id="link">"位置信息服务"</annotation>"。"</string>
+     <string name="wifi_install_credentials" msgid="5192903644606839972">"安装证书"</string>
++    <string name="wifi_standby_keep_connected_title">待机时保持 WLAN 连接</string>
++    <string name="wifi_standby_keep_connected_summary">息屏待机时保持 WLAN 连接</string>
+     <string name="wifi_scan_notify_text" msgid="7163137260385995873">"为了提升位置信息精确度，即使 WLAN 已关闭，应用和服务仍可随时扫描 WLAN 网络。此功能有多种用途，例如可用于改进基于地理位置的功能和服务。您可在 <xliff:g id="LINK_BEGIN_0">LINK_BEGIN</xliff:g>WLAN 扫描设置<xliff:g id="LINK_END_1">LINK_END</xliff:g>中对此进行更改。"</string>
+     <string name="wifi_scan_notify_text_scanning_off" msgid="7439201783168213149">"如需提高位置信息的精确度，请在 <xliff:g id="LINK_BEGIN_0">LINK_BEGIN</xliff:g>WLAN 扫描设置<xliff:g id="LINK_END_1">LINK_END</xliff:g>部分开启 WLAN 扫描功能。"</string>
+     <string name="wifi_cellular_data_fallback_title" msgid="2844653839490977040">"自动切换到移动数据网络"</string>
+diff --git a/res/values/config.xml b/res/values/config.xml
+index e3c4548..5da5bfd 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -402,6 +402,9 @@
+     surface in search results or not.-->
+     <bool name="config_show_wifi_settings">true</bool>
+ 
++    <!-- OceanM overlay shows the standby Wi-Fi keep-connected switch. -->
++    <bool name="config_show_wifi_standby_keep_connected">false</bool>
++
+     <!-- Whether Wi-Fi hotspot settings should be shown or not. -->
+     <bool name="config_show_wifi_hotspot_settings">true</bool>
+ 
+@@ -525,6 +528,9 @@
+     <!-- Whether device_model should be shown or not. -->
+     <bool name="config_show_device_model">true</bool>
+ 
++    <!-- Extra hardware rows (RAM / ROM / SoC). Off by default; device RRO enables. -->
++    <bool name="config_show_hardware_info_extras">false</bool>
++
+     <!-- Whether top_level_accessibility should be shown or not. -->
+     <bool name="config_show_top_level_accessibility">true</bool>
+ 
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index a84186b..ad0f480 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -2393,6 +2393,9 @@
+     <string name="wifi_wakeup_summary_no_location">Unavailable because location is turned off. Turn on <annotation id="link">location</annotation>.</string>
+     <!-- Preference title for option to install certificates -->
+     <string name="wifi_install_credentials">Install certificates</string>
++    <!-- Keep Wi-Fi associated while the screen is off / device is idle. -->
++    <string name="wifi_standby_keep_connected_title">Keep Wi-Fi connected during standby</string>
++    <string name="wifi_standby_keep_connected_summary">Stay associated when the screen turns off</string>
+     <!-- Message to describe "Wi-Fi scan always available feature" when Wi-Fi is off and Wi-Fi
+       scanning is on. The place-holders "LINK_BEGIN" and "LINK_END" must NOT be translated. They
+       mark a link to bring the user to "scanning settings" screen. -->
+@@ -3646,6 +3649,13 @@
+     <string name="security_patch">Android security update</string>
+     <!-- About phone screen, status item label  [CHAR LIMIT=40] -->
+     <string name="model_info">Model</string>
++    <!-- Hardware info extras (gated by config_show_hardware_info_extras) -->
++    <string name="hardware_info_category_title">Hardware info</string>
++    <string name="hardware_info_total_memory">RAM</string>
++    <string name="hardware_info_total_storage">Storage</string>
++    <string name="hardware_info_soc">SoC</string>
++    <!-- Device RRO overrides; empty disables SocPreferenceController. -->
++    <string name="config_hardware_info_soc" translatable="false"></string>
+     <!-- Label for device's hardware revision value [CHAR LIMIT=40] -->
+     <string name="hardware_revision">Hardware version</string>
+     <!-- Label for device's manufactured year value [CHAR LIMIT=40] -->
+diff --git a/res/xml/hardware_info.xml b/res/xml/hardware_info.xml
+index e086a48..b0bf4b5 100644
+--- a/res/xml/hardware_info.xml
++++ b/res/xml/hardware_info.xml
+@@ -21,7 +21,7 @@
+     android:title="@string/model_info"
+     settings:keywords="@string/keywords_model_and_hardware">
+ 
+-    <!-- Model -->
++    <!-- Model — keep title as model_info (型号); do not rename -->
+     <Preference
+         android:key="hardware_info_device_model"
+         android:title="@string/model_info"
+@@ -57,4 +57,34 @@
+         settings:controller="com.android.settings.deviceinfo.hardwareinfo.ManufacturedYearPreferenceController"
+         settings:enableCopying="true"/>
+ 
++    <!-- Extra block (device RRO: config_show_hardware_info_extras) -->
++    <PreferenceCategory
++        android:key="hardware_info_extras_category"
++        android:title="@string/hardware_info_category_title">
++
++        <Preference
++            android:key="hardware_info_total_memory"
++            android:title="@string/hardware_info_total_memory"
++            android:summary="@string/summary_placeholder"
++            android:selectable="false"
++            settings:controller="com.android.settings.deviceinfo.hardwareinfo.TotalMemoryPreferenceController"
++            settings:enableCopying="true"/>
++
++        <Preference
++            android:key="hardware_info_total_storage"
++            android:title="@string/hardware_info_total_storage"
++            android:summary="@string/summary_placeholder"
++            android:selectable="false"
++            settings:controller="com.android.settings.deviceinfo.hardwareinfo.TotalStoragePreferenceController"
++            settings:enableCopying="true"/>
++
++        <Preference
++            android:key="hardware_info_soc"
++            android:title="@string/hardware_info_soc"
++            android:summary="@string/summary_placeholder"
++            android:selectable="false"
++            settings:controller="com.android.settings.deviceinfo.hardwareinfo.SocPreferenceController"
++            settings:enableCopying="true"/>
++    </PreferenceCategory>
++
+ </PreferenceScreen>
+diff --git a/res/xml/wifi_configure_settings.xml b/res/xml/wifi_configure_settings.xml
+index 2dfdb8c..8396dd6 100644
+--- a/res/xml/wifi_configure_settings.xml
++++ b/res/xml/wifi_configure_settings.xml
+@@ -20,6 +20,12 @@
+     android:key="configure_network_settings"
+     android:title="@string/network_and_internet_preferences_title">
+ 
++    <SwitchPreferenceCompat
++        android:key="wifi_standby_keep_connected"
++        android:title="@string/wifi_standby_keep_connected_title"
++        android:summary="@string/wifi_standby_keep_connected_summary"
++        settings:controller="com.android.settings.wifi.WifiStandbyKeepConnectedPreferenceController"/>
++
+     <SwitchPreferenceCompat
+         android:key="enable_wifi_wakeup"
+         android:title="@string/wifi_wakeup"
+diff --git a/src/com/android/settings/deviceinfo/hardwareinfo/SocPreferenceController.java b/src/com/android/settings/deviceinfo/hardwareinfo/SocPreferenceController.java
+new file mode 100644
+index 0000000..3797069
+--- /dev/null
++++ b/src/com/android/settings/deviceinfo/hardwareinfo/SocPreferenceController.java
+@@ -0,0 +1,34 @@
++/*
++ * Copyright (C) 2025 The LineageOS Project
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.deviceinfo.hardwareinfo;
++
++import android.content.Context;
++import android.text.TextUtils;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Shows overlay-provided SoC string when config_show_hardware_info_extras is set. */
++public class SocPreferenceController extends BasePreferenceController {
++
++    public SocPreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mContext.getResources().getBoolean(R.bool.config_show_hardware_info_extras)
++                && !TextUtils.isEmpty(getSummary())
++                ? AVAILABLE
++                : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        return mContext.getResources().getString(R.string.config_hardware_info_soc);
++    }
++}
+diff --git a/src/com/android/settings/deviceinfo/hardwareinfo/TotalMemoryPreferenceController.java b/src/com/android/settings/deviceinfo/hardwareinfo/TotalMemoryPreferenceController.java
+new file mode 100644
+index 0000000..f1451aa
+--- /dev/null
++++ b/src/com/android/settings/deviceinfo/hardwareinfo/TotalMemoryPreferenceController.java
+@@ -0,0 +1,36 @@
++/*
++ * Copyright (C) 2025 The LineageOS Project
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.deviceinfo.hardwareinfo;
++
++import android.content.Context;
++import android.os.Process;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Shows approximate total RAM when config_show_hardware_info_extras is set. */
++public class TotalMemoryPreferenceController extends BasePreferenceController {
++
++    public TotalMemoryPreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mContext.getResources().getBoolean(R.bool.config_show_hardware_info_extras)
++                ? AVAILABLE
++                : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        // Round up to nearest GB for marketing-style display (e.g. 7.3GiB → 8 GB).
++        final long totalBytes = Process.getTotalMemory();
++        final long gb = Math.max(1L, (totalBytes + (1L << 30) - 1) >> 30);
++        return gb + " GB";
++    }
++}
+diff --git a/src/com/android/settings/deviceinfo/hardwareinfo/TotalStoragePreferenceController.java b/src/com/android/settings/deviceinfo/hardwareinfo/TotalStoragePreferenceController.java
+new file mode 100644
+index 0000000..aad2945
+--- /dev/null
++++ b/src/com/android/settings/deviceinfo/hardwareinfo/TotalStoragePreferenceController.java
+@@ -0,0 +1,51 @@
++/*
++ * Copyright (C) 2025 The LineageOS Project
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.deviceinfo.hardwareinfo;
++
++import android.content.Context;
++import android.os.storage.StorageManager;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Shows approximate primary storage size when config_show_hardware_info_extras is set. */
++public class TotalStoragePreferenceController extends BasePreferenceController {
++
++    public TotalStoragePreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mContext.getResources().getBoolean(R.bool.config_show_hardware_info_extras)
++                ? AVAILABLE
++                : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        final StorageManager sm = mContext.getSystemService(StorageManager.class);
++        long bytes = 0;
++        if (sm != null) {
++            try {
++                bytes = sm.getPrimaryStorageSize();
++            } catch (Exception ignored) {
++                bytes = 0;
++            }
++        }
++        if (bytes <= 0) {
++            return mContext.getString(R.string.summary_placeholder);
++        }
++        // Round to nearest power-of-two marketing size (128/256/512…).
++        final long gb = Math.max(1L, (bytes + (1L << 30) - 1) >> 30);
++        long rounded = 1;
++        while (rounded < gb) {
++            rounded <<= 1;
++        }
++        return rounded + " GB";
++    }
++}
+diff --git a/src/com/android/settings/wifi/WifiStandbyKeepConnectedPreferenceController.java b/src/com/android/settings/wifi/WifiStandbyKeepConnectedPreferenceController.java
+new file mode 100644
+index 0000000..eddcdae
+--- /dev/null
++++ b/src/com/android/settings/wifi/WifiStandbyKeepConnectedPreferenceController.java
+@@ -0,0 +1,62 @@
++/*
++ * Copyright (C) 2026 The LineageOS Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.wifi;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * Keeps the STA associated while the screen is off. Default is on when the
++ * setting has not been stored yet.
++ */
++public class WifiStandbyKeepConnectedPreferenceController extends TogglePreferenceController {
++
++    static final String KEY = "wifi_standby_keep_connected";
++    static final String SETTING = "wifi_keep_connected_standby";
++
++    public WifiStandbyKeepConnectedPreferenceController(Context context) {
++        super(context, KEY);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return mContext.getResources().getBoolean(R.bool.config_show_wifi_standby_keep_connected)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return Settings.Global.getInt(mContext.getContentResolver(), SETTING, 1) != 0;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        Settings.Global.putInt(mContext.getContentResolver(), SETTING, isChecked ? 1 : 0);
++        Settings.Global.putInt(mContext.getContentResolver(), Settings.Global.WIFI_SLEEP_POLICY,
++                isChecked ? Settings.Global.WIFI_SLEEP_POLICY_NEVER
++                        : Settings.Global.WIFI_SLEEP_POLICY_DEFAULT);
++        return true;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_network;
++    }
++}

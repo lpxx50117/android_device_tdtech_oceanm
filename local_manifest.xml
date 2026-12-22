@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TD Tech M40 (oceanm) LineageOS 24 local manifest.
+     Copy to .repo/local_manifests/ after initializing a LineageOS 24 tree.
+     Vendor blobs use Git LFS; after repo sync run:
+       git -C vendor/tdtech/oceanm lfs pull
+-->
+<manifest>
+  <remote name="lpxx50117" fetch="https://github.com/lpxx50117/" />
+
+  <project path="device/tdtech/oceanm"
+           name="android_device_tdtech_oceanm"
+           remote="lpxx50117"
+           revision="lineage-24.0" />
+  <project path="kernel/tdtech/oceanm"
+           name="android_kernel_tdtech_oceanm"
+           remote="lpxx50117"
+           revision="lineage-24.0" />
+  <project path="vendor/tdtech/oceanm"
+           name="proprietary_vendor_tdtech_oceanm"
+           remote="lpxx50117"
+           revision="lineage-24.0"
+           clone-depth="1" />
+  <project path="vendor/mediatek/ims"
+           name="android_vendor_mediatek_ims"
+           remote="lpxx50117"
+           revision="lineage-24.0" />
+  <project path="hardware/mediatek"
+           name="LineageOS/android_hardware_mediatek"
+           remote="github"
+           revision="lineage-24.0"
+           clone-depth="1" />
+</manifest>

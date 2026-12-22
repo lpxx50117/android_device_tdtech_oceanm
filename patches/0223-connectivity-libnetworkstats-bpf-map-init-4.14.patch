@@ -1,0 +1,202 @@
+diff --git a/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp b/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
+index e2b6e1e..93e5cff 100644
+--- a/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
++++ b/service-t/native/libs/libnetworkstats/BpfNetworkStats.cpp
+@@ -14,6 +14,7 @@
+  * limitations under the License.
+  */
+ 
++#include <errno.h>
+ #include <inttypes.h>
+ #include <net/if.h>
+ #include <string.h>
+@@ -39,16 +40,59 @@ namespace android {
+ namespace bpf {
+ 
+ using base::Result;
++using base::ResultError;
++
++// Prefer init() over the path ctor: missing netd BPF pins on 4.14 must not abort
++// system_server via BpfMapRO::abortOnMismatch (see also gpuMem 4.14 guards).
++BpfMapRW<uint32_t, IfaceValue>* getIfaceIndexNameMapOnce() {
++    static BpfMapRW<uint32_t, IfaceValue> ifaceIndexNameMap;
++    static bool attempted = false;
++    static bool ok = false;
++    if (!attempted) {
++        attempted = true;
++        auto initRes = ifaceIndexNameMap.init(IFACE_INDEX_NAME_MAP_PATH);
++        if (!initRes.ok()) {
++            ALOGE("continuing without iface index name BPF map %s: %s",
++                  IFACE_INDEX_NAME_MAP_PATH, initRes.error().message().c_str());
++            return nullptr;
++        }
++        ok = true;
++    }
++    return ok ? &ifaceIndexNameMap : nullptr;
++}
+ 
+-BpfMapRW<uint32_t, IfaceValue>& getIfaceIndexNameMap() {
+-    constexpr bool exclusive = true;
+-    static BpfMapRW<uint32_t, IfaceValue> ifaceIndexNameMap(IFACE_INDEX_NAME_MAP_PATH, exclusive);
+-    return ifaceIndexNameMap;
++BpfMapRO<uint32_t, StatsValue>* getIfaceStatsMapOnce() {
++    static BpfMapRO<uint32_t, StatsValue> ifaceStatsMap;
++    static bool attempted = false;
++    static bool ok = false;
++    if (!attempted) {
++        attempted = true;
++        auto initRes = ifaceStatsMap.init(IFACE_STATS_MAP_PATH);
++        if (!initRes.ok()) {
++            ALOGE("continuing without iface stats BPF map %s: %s", IFACE_STATS_MAP_PATH,
++                  initRes.error().message().c_str());
++            return nullptr;
++        }
++        ok = true;
++    }
++    return ok ? &ifaceStatsMap : nullptr;
+ }
+ 
+-const BpfMapRO<uint32_t, StatsValue>& getIfaceStatsMap() {
+-    static BpfMapRO<uint32_t, StatsValue> ifaceStatsMap(IFACE_STATS_MAP_PATH);
+-    return ifaceStatsMap;
++BpfMapRO<uint32_t, StatsValue>* getAppUidStatsMapOnce() {
++    static BpfMapRO<uint32_t, StatsValue> appUidStatsMap;
++    static bool attempted = false;
++    static bool ok = false;
++    if (!attempted) {
++        attempted = true;
++        auto initRes = appUidStatsMap.init(APP_UID_STATS_MAP_PATH);
++        if (!initRes.ok()) {
++            ALOGE("continuing without app uid stats BPF map %s: %s", APP_UID_STATS_MAP_PATH,
++                  initRes.error().message().c_str());
++            return nullptr;
++        }
++        ok = true;
++    }
++    return ok ? &appUidStatsMap : nullptr;
+ }
+ 
+ static constexpr unsigned cacheSize = 1024;  // see 'iface_index_name_map' bpf map size
+@@ -84,11 +128,18 @@ static Result<IfaceValue> ifindex2name(const uint32_t ifindex) {
+         if (c.name[0]) return c;
+     }
+ 
+-    Result<IfaceValue> v = getIfaceIndexNameMap().readValue(ifindex);
+-    if (v.ok()) return updateCache(ifindex, v.value());
++    auto* map = getIfaceIndexNameMapOnce();
++    if (map) {
++        Result<IfaceValue> v = map->readValue(ifindex);
++        if (v.ok()) return updateCache(ifindex, v.value());
++    }
+     IfaceValue iv = {};
+-    if (!if_indextoname(ifindex, iv.name)) return v;  // v is an error
+-    getIfaceIndexNameMap().writeValue(ifindex, iv, BPF_ANY);
++    if (!if_indextoname(ifindex, iv.name)) {
++        return ResultError("if_indextoname", errno ? errno : ENOENT);
++    }
++    if (map) {
++        map->writeValue(ifindex, iv, BPF_ANY);
++    }
+     return updateCache(ifindex, iv);
+ }
+ 
+@@ -99,7 +150,9 @@ void bpfRegisterIface(const char* iface) {
+     if (!ifindex) return;
+     IfaceValue ifname = {};
+     strlcpy(ifname.name, iface, sizeof(ifname.name));
+-    getIfaceIndexNameMap().writeValue(ifindex, ifname, BPF_ANY);
++    if (auto* map = getIfaceIndexNameMapOnce()) {
++        map->writeValue(ifindex, ifname, BPF_ANY);
++    }
+     updateCache(ifindex, ifname);
+ }
+ 
+@@ -115,8 +168,12 @@ int bpfGetUidStatsInternal(uid_t uid, StatsValue* stats,
+ }
+ 
+ int bpfGetUidStats(uid_t uid, StatsValue* stats) {
+-    static BpfMapRO<uint32_t, StatsValue> appUidStatsMap(APP_UID_STATS_MAP_PATH);
+-    return bpfGetUidStatsInternal(uid, stats, appUidStatsMap);
++    auto* map = getAppUidStatsMapOnce();
++    if (!map) {
++        *stats = {};
++        return 0;
++    }
++    return bpfGetUidStatsInternal(uid, stats, *map);
+ }
+ 
+ int bpfGetIfaceStatsInternal(const char* iface, StatsValue* stats,
+@@ -170,7 +227,12 @@ int bpfGetIfaceStatsInternal(const char* iface, StatsValue* stats,
+ }
+ 
+ int bpfGetIfaceStats(const char* iface, StatsValue* stats) {
+-    return bpfGetIfaceStatsInternal(iface, stats, getIfaceStatsMap(), ifindex2name);
++    auto* map = getIfaceStatsMapOnce();
++    if (!map) {
++        *stats = {};
++        return 0;
++    }
++    return bpfGetIfaceStatsInternal(iface, stats, *map, ifindex2name);
+ }
+ 
+ int bpfGetIfIndexStatsInternal(uint32_t ifindex, StatsValue* stats,
+@@ -185,7 +247,12 @@ int bpfGetIfIndexStatsInternal(uint32_t ifindex, StatsValue* stats,
+ }
+ 
+ int bpfGetIfIndexStats(int ifindex, StatsValue* stats) {
+-    return bpfGetIfIndexStatsInternal(ifindex, stats, getIfaceStatsMap());
++    auto* map = getIfaceStatsMapOnce();
++    if (!map) {
++        *stats = {};
++        return 0;
++    }
++    return bpfGetIfIndexStatsInternal(ifindex, stats, *map);
+ }
+ 
+ stats_line populateStatsEntry(const StatsKey& statsKey, const StatsValue& statsEntry,
+@@ -253,9 +320,30 @@ int parseBpfNetworkStatsDetailInternal(std::vector<stats_line>& lines,
+ }
+ 
+ int parseBpfNetworkStatsDetail(std::vector<stats_line>* lines) {
+-    static BpfMapRO<uint32_t, uint32_t> configurationMap(CONFIGURATION_MAP_PATH);
+-    static BpfMap<StatsKey, StatsValue> statsMapA(STATS_MAP_A_PATH);
+-    static BpfMap<StatsKey, StatsValue> statsMapB(STATS_MAP_B_PATH);
++    static BpfMapRO<uint32_t, uint32_t> configurationMap;
++    static BpfMap<StatsKey, StatsValue> statsMapA;
++    static BpfMap<StatsKey, StatsValue> statsMapB;
++    // 1=untried, 0=ok, -1=unavailable (keep returning empty success)
++    static int initStatus = 1;
++    if (initStatus > 0) {
++        auto confInit = configurationMap.init(CONFIGURATION_MAP_PATH);
++        auto mapAInit = statsMapA.init(STATS_MAP_A_PATH);
++        auto mapBInit = statsMapB.init(STATS_MAP_B_PATH);
++        if (!confInit.ok() || !mapAInit.ok() || !mapBInit.ok()) {
++            ALOGE("BPF network stats maps unavailable; returning empty detail stats "
++                  "(conf=%s mapA=%s mapB=%s)",
++                  confInit.ok() ? "ok" : confInit.error().message().c_str(),
++                  mapAInit.ok() ? "ok" : mapAInit.error().message().c_str(),
++                  mapBInit.ok() ? "ok" : mapBInit.error().message().c_str());
++            // Callers treat non-zero as fatal (IllegalStateException on
++            // batterystats-handler kills system_server).
++            initStatus = -1;
++        } else {
++            initStatus = 0;
++        }
++    }
++    if (initStatus < 0) return 0;
++
+     auto configuration = configurationMap.readValue(CURRENT_STATS_MAP_CONFIGURATION_KEY);
+     if (!configuration.ok()) {
+         ALOGE("Cannot read the old configuration from map: %s",
+@@ -317,7 +405,10 @@ int parseBpfNetworkStatsDevInternal(std::vector<stats_line>& lines,
+ }
+ 
+ int parseBpfNetworkStatsDev(std::vector<stats_line>* lines) {
+-    return parseBpfNetworkStatsDevInternal(*lines, getIfaceStatsMap(), ifindex2name);
++    auto* map = getIfaceStatsMapOnce();
++    // Empty success when pins are missing — non-zero becomes FATAL on system threads.
++    if (!map) return 0;
++    return parseBpfNetworkStatsDevInternal(*lines, *map, ifindex2name);
+ }
+ 
+ void groupNetworkStats(std::vector<stats_line>& lines) {

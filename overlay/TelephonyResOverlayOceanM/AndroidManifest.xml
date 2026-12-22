@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lineageos.overlay.tdtech.oceanm.telephony">
+    <overlay android:targetPackage="com.android.phone"
+        android:isStatic="true"
+        android:priority="600"/>
+</manifest>

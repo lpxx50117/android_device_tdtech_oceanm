@@ -1,0 +1,8 @@
+# Paused: card 2 TELECOM_CN MCF load failed, and NCFG apply coincided with
+# card 1 call glitches. Keep the binary, do not auto-start until resumed.
+service oceanm_ncfg /vendor/bin/oceanm_ncfg
+    class late_start
+    user radio
+    group radio
+    oneshot
+    disabled

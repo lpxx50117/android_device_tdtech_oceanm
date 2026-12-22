@@ -1,0 +1,5 @@
+runtime_resource_overlay {
+    name: "FrameworksResOverlayOceanM",
+    theme: "FrameworksResOverlayOceanM",
+    product_specific: true,
+}

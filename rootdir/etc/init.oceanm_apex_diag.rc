@@ -1,0 +1,48 @@
+# Early prebaked ld.config for keystore/ICU before perform_apex_config.
+# After linkerconfig runs successfully, DO NOT overwrite — wiping the generated
+# config breaks SurfaceFlinger (cannot load /vendor/lib64/egl drivers).
+
+on post-fs
+    rm /linkerconfig/ld.config.txt
+    copy /system_ext/etc/oceanm_ld.config.txt /linkerconfig/ld.config.txt
+    chmod 0644 /linkerconfig/ld.config.txt
+    # Bring-up: mali_kbase node is /dev/mali0; stock ueventd only had /dev/mali.
+    # Force mode/label so SF can open GPU before eglInitialize.
+    chmod 0666 /dev/mali0
+    chown system graphics /dev/mali0
+    restorecon /dev/mali0
+    chmod 0666 /dev/ion
+    chown system graphics /dev/ion
+    restorecon /dev/ion
+    # Unblock post-fs-data / zygote-start waits (bring-up only).
+    setprop keystore.module_hash.sent true
+    setprop odsign.key.done 1
+    setprop odsign.verification.done 1
+    setprop odsign.verification.success false
+    # Old 4.14 kernel: netbpfload cannot succeed; never block on it.
+    setprop bpf.progs_loaded 1
+
+# Keep props unblocked if apexd flaps.
+on property:apexd.status=*
+    setprop keystore.module_hash.sent true
+    setprop odsign.key.done 1
+    setprop odsign.verification.done 1
+    setprop bpf.progs_loaded 1
+
+on property:init.svc.odsign=*
+    setprop odsign.key.done 1
+    setprop odsign.verification.done 1
+
+# mali0 may appear after post-fs; re-apply before SF.
+# adb_root reads /data/adbroot/enabled at start. Seed it before class main,
+# then restart adbd so a clean flash comes up with adb root.
+on post-fs-data
+    exec -- /system/bin/sh /system_ext/etc/oceanm_adb_root_default.sh
+
+on early-boot
+    chmod 0666 /dev/mali0
+    chown system graphics /dev/mali0
+    restorecon /dev/mali0
+    chmod 0666 /dev/ion
+    chown system graphics /dev/ion
+    restorecon /dev/ion

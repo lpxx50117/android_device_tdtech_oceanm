@@ -1,0 +1,8 @@
+# Separate RC name so PRODUCT_COPY_FILES uniquify cannot keep stock
+# nvram_daemon.rc. "override" replaces the stock service definition.
+service nvram_daemon /vendor/bin/oceanm_nvram_daemon.sh
+    class core
+    user root
+    group system radio wifi audio bluetooth media
+    oneshot
+    override

@@ -1,0 +1,40 @@
+# Huawei THP hostprocessing daemon (stock vendor_sepolicy had full rules;
+# LOS rebuild dropped the type → binary stayed vendor_file and init refused start).
+
+type aptouch_daemon, domain;
+type aptouch_daemon_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(aptouch_daemon)
+
+type thp_device, dev_type;
+type imw_device, dev_type;
+type sysfs_touchscreen, sysfs_type, fs_type;
+
+allow aptouch_daemon thp_device:chr_file rw_file_perms;
+allow aptouch_daemon imw_device:chr_file rw_file_perms;
+allow aptouch_daemon self:capability { sys_nice sys_admin net_raw };
+allow aptouch_daemon self:capability2 block_suspend;
+allow aptouch_daemon sysfs_touchscreen:dir search;
+allow aptouch_daemon sysfs_touchscreen:file rw_file_perms;
+allow aptouch_daemon vendor_file:dir r_dir_perms;
+allow aptouch_daemon vendor_file:file r_file_perms;
+allow aptouch_daemon vendor_file:lnk_file r_file_perms;
+allow aptouch_daemon system_file:dir r_dir_perms;
+allow aptouch_daemon system_file:file r_file_perms;
+allow aptouch_daemon proc:file r_file_perms;
+allow aptouch_daemon proc_cmdline:file r_file_perms;
+allow aptouch_daemon sysfs:file rw_file_perms;
+allow aptouch_daemon sysfs_wake_lock:file rw_file_perms;
+allow aptouch_daemon property_socket:sock_file write;
+allow aptouch_daemon init:unix_stream_socket connectto;
+allow aptouch_daemon self:netlink_kobject_uevent_socket { create bind read setopt };
+allow aptouch_daemon ion_device:chr_file r_file_perms;
+allow aptouch_daemon gpu_device:chr_file rw_file_perms;
+allow aptouch_daemon input_device:dir r_dir_perms;
+allow aptouch_daemon input_device:chr_file rw_file_perms;
+get_prop(aptouch_daemon, hwservicemanager_prop)
+set_prop(aptouch_daemon, aptouch_daemon_prop)
+get_prop(aptouch_daemon, aptouch_daemon_prop)
+
+# Bringup: keep permissive until remaining denials are audited on a good panel.
+permissive aptouch_daemon;

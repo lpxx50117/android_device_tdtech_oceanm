@@ -1,0 +1,3 @@
+# system_ext MD logger
+/system_ext/bin/emdlogger1    u:object_r:emdlogger_exec:s0
+/system/system_ext/bin/emdlogger1    u:object_r:emdlogger_exec:s0

@@ -1,0 +1,536 @@
+diff --git a/jni/fmr/fmr_core.cpp b/jni/fmr/fmr_core.cpp
+index 14a3953..80c1cb1 100644
+--- a/jni/fmr/fmr_core.cpp
++++ b/jni/fmr/fmr_core.cpp
+@@ -157,12 +157,21 @@ int FMR_open_dev(int idx)
+         return ret;
+     }
+ 
+-    //Check if customer's cfg matchs driver.
++    // Check if customer's cfg matchs driver. OceanM: adopt real chip + UE
++    // band when ro.fm.* props are missing (otherwise powerUp sees lband=0).
+     ret = FMR_get_chip_id(idx, &real_chip);
+     if (FMR_chip(idx) != real_chip) {
+-        LOGE("%s, Chip config error. 0x%x\n", __func__, real_chip);
+-        ret = FMR_cbk_tbl(idx).close_dev(FMR_fd(idx));
+-        return ret;
++        LOGW("%s, chip prop 0x%x != real 0x%x — adopting real chip\n", __func__,
++             FMR_chip(idx), real_chip);
++        FMR_chip(idx) = real_chip;
++    }
++    if (FMR_low_band(idx) == 0 || FMR_high_band(idx) == 0) {
++        LOGW("%s, empty band props — default UE 87.5–108.0\n", __func__);
++        pfmr_data[idx]->cfg_data.band = FM_BAND_UE;
++        pfmr_data[idx]->cfg_data.low_band = FM_UE_FREQ_MIN;
++        pfmr_data[idx]->cfg_data.high_band = FM_UE_FREQ_MAX;
++        if (pfmr_data[idx]->cfg_data.seek_space == 0)
++            pfmr_data[idx]->cfg_data.seek_space = 1;
+     }
+ 
+     LOGD("%s, [fd=%d] [chipid=0x%x] [ret=%d]\n", __func__, FMR_fd(idx), real_chip, ret);
+diff --git a/res/values/config.xml b/res/values/config.xml
+index b587355..213e44f 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -15,5 +15,8 @@
+ -->
+ 
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <!-- OceanM: Hostless_FM (pcmC0D23) pcm_start = Broken pipe, so HW
++         CONNSYS→GAIN1 stays mute. Prefer soft Capture_3→AudioTrack;
++         prior stutter was DL1/policy, not soft itself. -->
+     <bool name="config_useSoftwareRenderingForAudio" translatable="false">true</bool>
+ </resources>
+diff --git a/src/com/android/fmradio/AudioRecorder.java b/src/com/android/fmradio/AudioRecorder.java
+index a779abb..b424225 100644
+--- a/src/com/android/fmradio/AudioRecorder.java
++++ b/src/com/android/fmradio/AudioRecorder.java
+@@ -30,6 +30,7 @@ import android.util.Log;
+ import java.io.File;
+ import java.io.IOException;
+ import java.nio.ByteBuffer;
++import java.util.Arrays;
+ import java.util.LinkedList;
+ import java.util.concurrent.Semaphore;
+ 
+@@ -50,7 +51,8 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+     private MediaFormat mRequestedFormat;
+     private LinkedList<Sample> mQueue = new LinkedList<>();
+     private MediaFormat mOutFormat;
+-    private int mMuxerTrack;
++    private int mMuxerTrack = -1;
++    private boolean mMuxerStarted;
+     private float mRate; // bytes per us
+     private long mInputBufferPosition;
+     private int mInputBufferIndex = -1;
+@@ -87,8 +89,9 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+             Log.w(TAG, "encode() called after stopped");
+             return;
+         }
++        /* Render thread reuses its read buffer; copy before queueing. */
+         Sample s = new Sample();
+-        s.bytes = bytes;
++        s.bytes = Arrays.copyOf(bytes, bytes.length);
+         mHandler.obtainMessage(MSG_ENCODE, s).sendToTarget();
+     }
+ 
+@@ -134,10 +137,6 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+             onError("failed creating encoder", ex);
+             return;
+         }
+-        mCodec.setCallback(new AudioRecorderCodecCallback(), new Handler(getLooper()));
+-        mCodec.configure(mRequestedFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+-        mCodec.start();
+-
+         try {
+             mMuxer = new MediaMuxer(mFilePath.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+         } catch (IOException ex) {
+@@ -145,9 +144,13 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+             return;
+         }
+ 
+-        mOutFormat = mCodec.getOutputFormat();
+-        mMuxerTrack = mMuxer.addTrack(mOutFormat);
+-        mMuxer.start();
++        /* addTrack/start only after onOutputFormatChanged — early getOutputFormat
++         * is empty on modern codecs and crashes the recorder. */
++        mMuxerStarted = false;
++        mMuxerTrack = -1;
++        mCodec.setCallback(new AudioRecorderCodecCallback(), new Handler(getLooper()));
++        mCodec.configure(mRequestedFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++        mCodec.start();
+     }
+ 
+     @Override
+@@ -156,6 +159,13 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+             init();
+         } else if (msg.what == MSG_STOP) {
+             mFinalSem = (Semaphore) msg.obj;
++            if (!mMuxerStarted) {
++                /* Encoder never produced a format (or init failed mid-way). */
++                Log.w(TAG, "stop before muxer start; abort");
++                stopAndRelease();
++                mFinalSem.release();
++                return true;
++            }
+             if (mInputBufferIndex >= 0) {
+                 processInputBuffer();
+             }
+@@ -209,6 +219,15 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+         ByteBuffer outputBuffer = mCodec.getOutputBuffer(index);
+         assert outputBuffer != null;
+ 
++        if (!mMuxerStarted) {
++            Log.w(TAG, "Dropping encoder output before muxer start");
++            mCodec.releaseOutputBuffer(index, false);
++            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0 && mFinalSem != null) {
++                finish();
++            }
++            return;
++        }
++
+         if (TRACE)
+             Log.v(TAG, String.format("processOutputBuffer (len=%d) ts=%.3f",
+                     outputBuffer.limit(), info.presentationTimeUs * 1e-6));
+@@ -258,13 +277,24 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+     private void stopAndRelease() {
+         // can fail early on before codec/muxer are created
+         if (mCodec != null) {
+-            mCodec.stop();
++            try {
++                mCodec.stop();
++            } catch (IllegalStateException ignored) {
++            }
+             mCodec.release();
++            mCodec = null;
+         }
+ 
+         if (mMuxer != null) {
+-            mMuxer.stop();
++            try {
++                if (mMuxerStarted) {
++                    mMuxer.stop();
++                }
++            } catch (IllegalStateException ignored) {
++            }
+             mMuxer.release();
++            mMuxer = null;
++            mMuxerStarted = false;
+         }
+     }
+ 
+@@ -321,6 +351,15 @@ class AudioRecorder extends HandlerThread implements Handler.Callback {
+ 
+         @Override
+         public void onOutputFormatChanged(MediaCodec codec, MediaFormat format) {
++            if (mMuxerStarted) {
++                Log.w(TAG, "onOutputFormatChanged after muxer started; ignore");
++                return;
++            }
++            mOutFormat = format;
++            mMuxerTrack = mMuxer.addTrack(format);
++            mMuxer.start();
++            mMuxerStarted = true;
++            Log.i(TAG, "Muxer started with format=" + format);
+         }
+     }
+ 
+diff --git a/src/com/android/fmradio/FmRecorder.java b/src/com/android/fmradio/FmRecorder.java
+index 690234b..a95d1e9 100644
+--- a/src/com/android/fmradio/FmRecorder.java
++++ b/src/com/android/fmradio/FmRecorder.java
+@@ -127,9 +127,10 @@ public class FmRecorder implements AudioRecorder.Callback {
+             Log.e(TAG, "startRecording, a file with name \"FM Recording\" already exists!!");
+             setError(ERROR_SDCARD_WRITE_FAILED);
+             return;
+-        } else if (!recordingDir.exists()) { // try to create recording folder
+-            boolean mkdirResult = recordingDir.mkdir();
+-            if (!mkdirResult) { // create recording file failed
++        } else if (!recordingDir.exists()) { // Documents/ + FM Recording/
++            boolean mkdirResult = recordingDir.mkdirs();
++            if (!mkdirResult) {
++                Log.e(TAG, "startRecording, mkdirs failed: " + recordingDir);
+                 setError(ERROR_RECORDER_INTERNAL);
+                 return;
+             }
+diff --git a/src/com/android/fmradio/FmService.java b/src/com/android/fmradio/FmService.java
+index 4025310..6387d95 100644
+--- a/src/com/android/fmradio/FmService.java
++++ b/src/com/android/fmradio/FmService.java
+@@ -35,6 +35,7 @@ import android.content.pm.ServiceInfo;
+ import android.content.res.Configuration;
+ import android.database.Cursor;
+ import android.graphics.Bitmap;
++import android.media.AudioAttributes;
+ import android.media.AudioDevicePort;
+ import android.media.AudioDevicePortConfig;
+ import android.media.AudioFormat;
+@@ -535,11 +536,20 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     private Thread mRenderThread = null;
+     private AudioRecord mAudioRecord = null;
+     private AudioTrack mAudioTrack = null;
+-    private static final int SAMPLE_RATE = 44100;
+-    private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_CONFIGURATION_STEREO;
++    /* OceanM Capture_3 / CONNSYS is 48 kHz; 44.1 caused AF overflow + stutter. */
++    private static final int SAMPLE_RATE = 48000;
++    private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_OUT_STEREO;
++    private static final int CHANNEL_CONFIG_IN = AudioFormat.CHANNEL_IN_STEREO;
+     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
+-    private static final int RECORD_BUF_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+-            CHANNEL_CONFIG, AUDIO_FORMAT);
++    /* 20 ms stereo s16 @ 48 kHz — matches HAL PERIOD_SIZE. */
++    private static final int RENDER_CHUNK_BYTES = SAMPLE_RATE / 50 * 2 * 2;
++    /* 8× chunk (~160 ms) client buffers — soft loop quality needs headroom vs underrun harshness. */
++    private static final int RECORD_BUF_SIZE = Math.max(
++            RENDER_CHUNK_BYTES * 8,
++            AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG_IN, AUDIO_FORMAT));
++    private static final int TRACK_BUF_SIZE = Math.max(
++            RENDER_CHUNK_BYTES * 8,
++            AudioTrack.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT));
+     private boolean mIsRender = false;
+ 
+     AudioDevicePort mAudioSource = null;
+@@ -571,22 +581,23 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+ 
+         @Override
+         public void run() {
+-            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
++            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+             try {
+-                byte[] buffer = new byte[RECORD_BUF_SIZE];
++                byte[] buffer = new byte[RENDER_CHUNK_BYTES];
+                 while (!Thread.interrupted()) {
+                     if (isRender()) {
+-                        // Speaker mode or BT a2dp mode will come here and keep reading and writing.
+-                        // If we want FM sound output from speaker or BT a2dp, we must record data
+-                        // to AudioRecrd and write data to AudioTrack.
++                        // Soft loop: Capture_3 → AudioTrack. Keep chunk small and
++                        // never allocate per iteration (was a GC stutter source).
+                         if (mAudioRecord.getRecordingState() == AudioRecord.RECORDSTATE_STOPPED) {
+                             mAudioRecord.startRecording();
+                         }
+ 
+                         if (mAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_STOPPED) {
++                            mAudioTrack.setVolume(1.0f);
+                             mAudioTrack.play();
+                         }
+-                        int size = mAudioRecord.read(buffer, 0, RECORD_BUF_SIZE);
++                        int size = mAudioRecord.read(buffer, 0, RENDER_CHUNK_BYTES,
++                                AudioRecord.READ_BLOCKING);
+                         // check whether need to ignore first 3 frames audio data from AudioRecord
+                         // to avoid pop noise.
+                         if (isAudioFrameNeedIgnore()) {
+@@ -598,16 +609,20 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                                     + "error size: " + size);
+                             continue;
+                         }
+-                        byte[] tmpBuf = new byte[size];
+-                        System.arraycopy(buffer, 0, tmpBuf, 0, size);
+                         // Check again to avoid noises, because mIsRender may be changed
+                         // while AudioRecord is reading.
+                         if (isRender()) {
+-                            mAudioTrack.write(tmpBuf, 0, tmpBuf.length);
++                            mAudioTrack.write(buffer, 0, size, AudioTrack.WRITE_BLOCKING);
+                         }
+ 
+                         if (mFmRecorder != null) {
+-                            mFmRecorder.encode(tmpBuf);
++                            if (size == buffer.length) {
++                                mFmRecorder.encode(buffer);
++                            } else {
++                                byte[] enc = new byte[size];
++                                System.arraycopy(buffer, 0, enc, 0, size);
++                                mFmRecorder.encode(enc);
++                            }
+                         }
+                     } else {
+                         // Earphone mode will come here and wait.
+@@ -1420,40 +1435,65 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     // Thread 2: onAudioPatchListUpdate() or startRender()
+     private synchronized void initAudioRecordSink() {
+         if (mAudioRecord == null) {
++            /* Builder.setAudioSource rejects RADIO_TUNER(1998); legacy ctor allows it. */
+             mAudioRecord = new AudioRecord(MediaRecorder.AudioSource.RADIO_TUNER,
+-                    SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, RECORD_BUF_SIZE);
++                    SAMPLE_RATE, CHANNEL_CONFIG_IN, AUDIO_FORMAT, RECORD_BUF_SIZE);
+         }
+         if (mAudioTrack == null) {
+-            mAudioTrack = new AudioTrack(AudioManager.STREAM_MUSIC,
+-                    SAMPLE_RATE, CHANNEL_CONFIG,
+-                    AUDIO_FORMAT, RECORD_BUF_SIZE, AudioTrack.MODE_STREAM);
++            /* Builder + PERFORMANCE_NONE: avoid low-latency underruns (thin/harsh). */
++            mAudioTrack = new AudioTrack.Builder()
++                    .setAudioAttributes(new AudioAttributes.Builder()
++                            .setUsage(AudioAttributes.USAGE_MEDIA)
++                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
++                            .build())
++                    .setAudioFormat(new AudioFormat.Builder()
++                            .setSampleRate(SAMPLE_RATE)
++                            .setEncoding(AUDIO_FORMAT)
++                            .setChannelMask(CHANNEL_CONFIG)
++                            .build())
++                    .setTransferMode(AudioTrack.MODE_STREAM)
++                    .setBufferSizeInBytes(TRACK_BUF_SIZE)
++                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE)
++                    .build();
++            mAudioTrack.setVolume(1.0f);
+         }
+     }
+ 
+     private synchronized int createAudioPatch() {
+         Log.d(TAG, "createAudioPatch");
+-        int status = AudioManager.SUCCESS;
++        int status = AudioManager.ERROR;
+         if (mAudioPatch != null) {
+             Log.d(TAG, "createAudioPatch, mAudioPatch is not null, return");
+-            return status;
++            return AudioManager.SUCCESS;
+         }
+ 
+         mAudioSource = null;
+         mAudioSink = null;
++        AudioDevicePort headsetPort = null;
++        AudioDevicePort speakerPort = null;
+         ArrayList<AudioPort> ports = new ArrayList<AudioPort>();
+         mAudioManager.listAudioPorts(ports);
+         for (AudioPort port : ports) {
+             if (port instanceof AudioDevicePort) {
+                 int type = ((AudioDevicePort) port).type();
+-                String name = AudioSystem.getOutputDeviceName(type);
+                 if (type == AudioSystem.DEVICE_IN_FM_TUNER) {
+                     mAudioSource = (AudioDevicePort) port;
+                 } else if (type == AudioSystem.DEVICE_OUT_WIRED_HEADSET ||
+                         type == AudioSystem.DEVICE_OUT_WIRED_HEADPHONE) {
+-                    mAudioSink = (AudioDevicePort) port;
++                    headsetPort = (AudioDevicePort) port;
++                } else if (type == AudioSystem.DEVICE_OUT_SPEAKER) {
++                    speakerPort = (AudioDevicePort) port;
+                 }
+             }
+         }
++        /* Prefer wired sink unless UI forced speaker (外放). */
++        if (isSpeakerPhoneOn() && speakerPort != null) {
++            mAudioSink = speakerPort;
++        } else if (headsetPort != null) {
++            mAudioSink = headsetPort;
++        } else {
++            mAudioSink = speakerPort;
++        }
+         if (mAudioSource != null && mAudioSink != null) {
+             AudioDevicePortConfig sourceConfig = (AudioDevicePortConfig) mAudioSource
+                     .activeConfig();
+@@ -1463,6 +1503,10 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                     new AudioPortConfig[] {sourceConfig},
+                     new AudioPortConfig[] {sinkConfig});
+             mAudioPatch = audioPatchArray[0];
++            Log.d(TAG, "createAudioPatch status=" + status + " sinkType="
++                    + ((AudioDevicePort) mAudioSink).type());
++        } else {
++            Log.d(TAG, "createAudioPatch missing port src=" + mAudioSource + " sink=" + mAudioSink);
+         }
+         return status;
+     }
+@@ -1499,32 +1543,28 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             if (mAudioPatch != null) {
+                 ArrayList<AudioPatch> patches = new ArrayList<AudioPatch>();
+                 mAudioManager.listAudioPatches(patches);
+-                // When BT or WFD is connected, native will remove the patch (mixer -> device).
+-                // Need to recreate AudioRecord and AudioTrack for this case.
++                // When BT or WFD is connected, native may remove mixer→device patches.
+                 if (isPatchMixerToDeviceRemoved(patches)) {
+                     Log.d(TAG, "onAudioPatchListUpdate reinit for BT or WFD connected");
++                    releaseAudioPatch();
+                     startRender();
+                     return;
+                 }
+-                if (isPatchMixerToEarphone(patches)) {
+-                    stopRender();
+-                } else {
++                /*
++                 * Keep our FM device→device HW patch. The old logic required a
++                 * *single* mixer→earphone patch; AF often has several
++                 * mixer→speaker patches (UI/key/lock sounds) and that falsely
++                 * tore down HW → software render → 卡卡卡.
++                 */
++                if (!isFmDevicePatchPresent(patches)) {
++                    Log.d(TAG, "onAudioPatchListUpdate: FM HW patch gone, fallback software");
+                     releaseAudioPatch();
+                     startRender();
++                    return;
+                 }
++                stopRender();
+             } else if (mIsRender) {
+-                ArrayList<AudioPatch> patches = new ArrayList<AudioPatch>();
+-                mAudioManager.listAudioPatches(patches);
+-                if (isPatchMixerToEarphone(patches)) {
+-                    int status;
+-                    stopAudioTrack();
+-                    stopRender();
+-                    status = createAudioPatch();
+-                    if (status != AudioManager.SUCCESS){
+-                       Log.d(TAG, "onAudioPatchListUpdate: fallback as createAudioPatch failed");
+-                       startRender();
+-                    }
+-                }
++                /* Already on software path — leave it (avoid patch flap). */
+             }
+         }
+ 
+@@ -1835,30 +1875,35 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+     }
+ 
+     private void startPatchOrRender() {
+-        ArrayList<AudioPatch> patches = new ArrayList<AudioPatch>();
+-        mAudioManager.listAudioPatches(patches);
+-        if (mAudioPatch == null) {
+-            if (isPatchMixerToEarphone(patches)) {
+-                int status;
+-                stopAudioTrack();
+-                stopRender();
+-                status = createAudioPatch();
+-                if (status != AudioManager.SUCCESS){
+-                   Log.d(TAG, "startPatchOrRender: fallback as createAudioPatch failed");
+-                   startRender();
+-                }
+-            } else {
+-                if (!isRendering()) {
+-                    startRender();
+-                }
++        if (mAudioPatch != null) {
++            return;
++        }
++        /* Prefer device→device HW patch (no AudioRecord loop). Do not wait for
++         * mixer→device — that race left OceanM on stuttering software render. */
++        if (!mContext.getResources().getBoolean(R.bool.config_useSoftwareRenderingForAudio)
++                && getRecorderState() != FmRecorder.STATE_RECORDING) {
++            stopAudioTrack();
++            stopRender();
++            int status = createAudioPatch();
++            if (status == AudioManager.SUCCESS && mAudioPatch != null) {
++                Log.d(TAG, "startPatchOrRender: HW FM patch ok");
++                return;
+             }
++            Log.d(TAG, "startPatchOrRender: HW patch failed status=" + status
++                    + ", fallback software");
++        }
++        if (!isRendering()) {
++            startRender();
+         }
+     }
+ 
+-    // Make sure patches count will not be 0
++    /**
++     * True when AF already has a single mixer→device patch we can replace with
++     * a device→device FM HW patch (CONNSYS→ADDA/I2S). Also true for speaker.
++     */
+     private boolean isPatchMixerToEarphone(ArrayList<AudioPatch> patches) {
+         int deviceCount = 0;
+-        int deviceEarphoneCount = 0;
++        int deviceHwCount = 0;
+ 
+         if (getRecorderState() == FmRecorder.STATE_RECORDING) {
+             // force software rendering when recording
+@@ -1869,26 +1914,45 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             Log.w(TAG, "FIXME: forcing isPatchMixerToEarphone to return false. "
+                     + "Software rendering will be used.");
+             return false;
+-        } else {
+-            for (AudioPatch patch : patches) {
+-                AudioPortConfig[] sources = patch.sources();
+-                AudioPortConfig[] sinks = patch.sinks();
+-                AudioPortConfig sourceConfig = sources[0];
+-                AudioPortConfig sinkConfig = sinks[0];
+-                AudioPort sourcePort = sourceConfig.port();
+-                AudioPort sinkPort = sinkConfig.port();
+-                Log.d(TAG, "isPatchMixerToEarphone " + sourcePort + " ====> " + sinkPort);
+-                if (sourcePort instanceof AudioMixPort && sinkPort instanceof AudioDevicePort) {
+-                    deviceCount++;
+-                    int type = ((AudioDevicePort) sinkPort).type();
+-                    if (type == AudioSystem.DEVICE_OUT_WIRED_HEADSET ||
+-                            type == AudioSystem.DEVICE_OUT_WIRED_HEADPHONE) {
+-                        deviceEarphoneCount++;
+-                    }
++        }
++
++        for (AudioPatch patch : patches) {
++            AudioPortConfig[] sources = patch.sources();
++            AudioPortConfig[] sinks = patch.sinks();
++            AudioPortConfig sourceConfig = sources[0];
++            AudioPortConfig sinkConfig = sinks[0];
++            AudioPort sourcePort = sourceConfig.port();
++            AudioPort sinkPort = sinkConfig.port();
++            Log.d(TAG, "isPatchMixerToEarphone " + sourcePort + " ====> " + sinkPort);
++            if (sourcePort instanceof AudioMixPort && sinkPort instanceof AudioDevicePort) {
++                deviceCount++;
++                int type = ((AudioDevicePort) sinkPort).type();
++                if (type == AudioSystem.DEVICE_OUT_WIRED_HEADSET ||
++                        type == AudioSystem.DEVICE_OUT_WIRED_HEADPHONE ||
++                        type == AudioSystem.DEVICE_OUT_SPEAKER ||
++                        type == AudioSystem.DEVICE_OUT_EARPIECE) {
++                    deviceHwCount++;
+                 }
+             }
+-            if (deviceEarphoneCount == 1 && deviceCount == deviceEarphoneCount) {
+-                return true;
++        }
++        return deviceHwCount == 1 && deviceCount == deviceHwCount;
++    }
++
++    /** True if list still contains a device→device patch from FM tuner. */
++    private boolean isFmDevicePatchPresent(ArrayList<AudioPatch> patches) {
++        for (AudioPatch patch : patches) {
++            AudioPortConfig[] sources = patch.sources();
++            AudioPortConfig[] sinks = patch.sinks();
++            if (sources.length == 0 || sinks.length == 0) {
++                continue;
++            }
++            AudioPort sourcePort = sources[0].port();
++            AudioPort sinkPort = sinks[0].port();
++            if (sourcePort instanceof AudioDevicePort && sinkPort instanceof AudioDevicePort) {
++                int srcType = ((AudioDevicePort) sourcePort).type();
++                if (srcType == AudioSystem.DEVICE_IN_FM_TUNER) {
++                    return true;
++                }
+             }
+         }
+         return false;

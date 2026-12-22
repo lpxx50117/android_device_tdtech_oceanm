@@ -1,0 +1,30 @@
+# Unique RC + also installed as mtkrild.rc. Stock does not set mux.start;
+# without it mtkfusionrild exits "RILD is not started by muxd".
+on post-fs-data
+    mkdir /data/vendor/radio 0771 radio radio
+    restorecon /vendor/bin/hw/mtkfusionrild
+    restorecon /vendor/bin/oceanm_mtkfusionrild.sh
+
+service vendor.ril-daemon-mtk /vendor/bin/oceanm_mtkfusionrild.sh -l libmtk-ril.so
+    class main
+    socket sap_uim_socket1 stream 660 bluetooth bluetooth
+    socket rild-oem stream 660 radio system
+    socket volte_imsvt1 stream 660 root radio
+    socket rild-atci stream 660 radio system
+    socket rild-codec stream 660 radio system
+    user radio
+    group radio net_admin net_raw cache inet misc audio log readproc wakelock sdcard_r sdcard_rw system
+    capabilities BLOCK_SUSPEND NET_ADMIN NET_RAW
+    oneshot
+    disabled
+    override
+
+on property:vendor.ril.mtk=1
+    setprop vendor.ril.mux.start 1
+    start vendor.ril-daemon-mtk
+
+on property:init.svc.zygote=stopped && property:init.svc.vendor.ril-daemon-mtk=running
+    setprop vendor.ril.zygote.state "stopped"
+
+on property:init.svc.zygote=restarting && property:init.svc.vendor.ril-daemon-mtk=running
+    setprop vendor.ril.zygote.state "restarting"

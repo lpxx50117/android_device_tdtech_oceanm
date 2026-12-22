@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OceanM primary: speaker + 3.5mm.
+     FM: HW AudioPatch FM_TUNER→Speaker/HS (preferred); Capture_3 soft path
+     remains as fallback (stereo 48k).
+     halVersion MUST be 3.0: APM forces SW bridge when major < 3, so
+     create_audio_patch never reaches our CONNSYS→GAIN1 path (ENOSYS / mute). -->
+<module name="primary" halVersion="3.0">
+    <attachedDevices>
+        <item>Speaker</item>
+        <item>Earpiece</item>
+        <item>Built-In Mic</item>
+        <item>FM Tuner</item>
+    </attachedDevices>
+    <defaultOutputDevice>Speaker</defaultOutputDevice>
+    <mixPorts>
+        <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
+        <mixPort name="primary input" role="sink">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="8000,16000,48000"
+                     channelMasks="AUDIO_CHANNEL_IN_MONO,AUDIO_CHANNEL_IN_STEREO"/>
+        </mixPort>
+        <mixPort name="FM Tuner input" role="sink">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_IN_STEREO"/>
+        </mixPort>
+    </mixPorts>
+    <devicePorts>
+        <devicePort tagName="Earpiece" type="AUDIO_DEVICE_OUT_EARPIECE" role="sink"/>
+        <devicePort tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink"/>
+        <devicePort tagName="Wired Headset" type="AUDIO_DEVICE_OUT_WIRED_HEADSET" role="sink"/>
+        <devicePort tagName="Wired Headphones" type="AUDIO_DEVICE_OUT_WIRED_HEADPHONE" role="sink"/>
+        <devicePort tagName="Built-In Mic" type="AUDIO_DEVICE_IN_BUILTIN_MIC" role="source"/>
+        <devicePort tagName="Wired Headset Mic" type="AUDIO_DEVICE_IN_WIRED_HEADSET" role="source"/>
+        <devicePort tagName="FM Tuner" type="AUDIO_DEVICE_IN_FM_TUNER" role="source"/>
+    </devicePorts>
+    <routes>
+        <route type="mix" sink="Earpiece" sources="primary output,FM Tuner"/>
+        <route type="mix" sink="Speaker" sources="primary output,FM Tuner"/>
+        <route type="mix" sink="Wired Headset" sources="primary output,FM Tuner"/>
+        <route type="mix" sink="Wired Headphones" sources="primary output,FM Tuner"/>
+        <route type="mix" sink="primary input" sources="Built-In Mic,Wired Headset Mic"/>
+        <route type="mix" sink="FM Tuner input" sources="FM Tuner"/>
+    </routes>
+</module>

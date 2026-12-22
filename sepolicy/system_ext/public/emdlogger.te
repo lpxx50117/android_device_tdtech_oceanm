@@ -1,0 +1,2 @@
+# MTK MD logger domain (system_ext emdlogger1).
+type emdlogger, domain;

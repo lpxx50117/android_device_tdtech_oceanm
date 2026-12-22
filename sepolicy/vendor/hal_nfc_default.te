@@ -1,0 +1,11 @@
+# SN100 also adds vendor.huawei.hardware.{nfc,nxpnfc} on the same process.
+allow hal_nfc_default hidl_base_hwservice:hwservice_manager add;
+allow hal_nfc_default nfc_vendor_data_file:dir create_dir_perms;
+allow hal_nfc_default nfc_vendor_data_file:file create_file_perms;
+
+# Chip type / clock / fwupdate nodes under /sys/nfc (genfs → sysfs_nfc).
+r_dir_file(hal_nfc_default, sysfs_nfc)
+allow hal_nfc_default sysfs_nfc:file rw_file_perms;
+
+# Stock sn100x sets ctl.stop (helper / self); without this start→stop loops.
+set_prop(hal_nfc_default, ctl_stop_prop)

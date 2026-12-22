@@ -1,0 +1,8 @@
+# Stock HIDL IR path disabled. AIDL wrapper is android.hardware.ir-service.example
+# (service vendor.ir-default). Override beats any leftover same-name definition.
+service vendor.ir-hal-1-0 /vendor/bin/hw/android.hardware.ir@1.0-service
+    override
+    class hal
+    user system
+    group system
+    disabled

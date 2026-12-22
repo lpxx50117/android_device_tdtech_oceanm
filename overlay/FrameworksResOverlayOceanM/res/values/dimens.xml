@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hole bounding height is 112px. Status bar must be taller so icons/QS
+         sit below the camera (stock EMUI used 7.051971mm ≈ 133px @480dpi).
+         Use px so density math cannot collapse us back to cutout height. -->
+    <dimen name="status_bar_height">140px</dimen>
+    <dimen name="status_bar_height_portrait">140px</dimen>
+    <dimen name="status_bar_height_landscape">140px</dimen>
+    <dimen name="status_bar_height_default">140px</dimen>
+    <dimen name="display_cutout_touchable_region_size">0dp</dimen>
+</resources>

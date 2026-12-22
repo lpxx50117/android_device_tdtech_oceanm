@@ -1,0 +1,166 @@
+# TDTech OceanM early init tweaks
+on early-init
+    # Huawei block layout (same as recovery board rc)
+    symlink /dev/block/platform/bootdevice /dev/block/bootdevice
+
+on init
+    symlink /dev/block/platform/bootdevice /dev/block/bootdevice
+    # EMUI leftover mount points
+    mkdir /cust 0771 root system
+    mkdir /hw_product 0771 root system
+    mkdir /version 0771 root system
+    mkdir /preload 0771 root system
+    mkdir /preas 0771 root system
+    mkdir /preavs 0771 root system
+    mkdir /log 0771 root system
+    mkdir /modem_log 0771 root system
+
+on fs
+    # NV / persist helpers
+    mkdir /mnt/vendor/protect_f 0771 root system
+    mkdir /mnt/vendor/protect_s 0771 root system
+    mkdir /mnt/vendor/nvdata 0771 root system
+    mkdir /mnt/vendor/nvcfg 0771 root system
+    mkdir /mnt/vendor/persist 0771 root system
+
+on post-fs-data
+    # wpa_supplicant ctrl sockets (AIDL HAL)
+    mkdir /data/vendor/wifi 0771 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+    # One-shot: drop stale package_cache so NFC APEX re-parses FLAG_PERSISTENT.
+    # No shell $vars — host_init_verifier treats $X as a property name.
+    mkdir /data/vendor/oceanm 0770 system system
+    exec -- /system/bin/sh -c 'if [ ! -f /data/vendor/oceanm/nfc_persist_reparse_v1 ]; then rm -rf /data/system/package_cache; mkdir -p /data/system/package_cache; chmod 700 /data/system/package_cache; echo 1 > /data/vendor/oceanm/nfc_persist_reparse_v1; fi'
+
+# OEM memtrack@1.0 Scudo-aborts every 5s; stop it whenever it comes up.
+# (Package filter/COPY_FILES overrides were losing to stale out/ installs.)
+on property:init.svc.vendor.memtrack-hal-1-0=running
+    stop vendor.memtrack-hal-1-0
+
+# OEM audio@5.0 not in VINTF — keep it down if something starts it.
+on property:init.svc.vendor.audio-hal-2-0=running
+    stop vendor.audio-hal-2-0
+
+# Huawei NFC ext HAL is filtered; kill if anything starts the leftover RC.
+on property:init.svc.nfc_hal_ext_service=running
+    stop nfc_hal_ext_service
+# SE deferred (VINTF disabled); keep mediatek SE down if RC leftover starts it.
+on property:init.svc.mtk_secure_element_hal_service=running
+    stop mtk_secure_element_hal_service
+# OEM factory HAL crash-loops on LOS (init.svc=restarting).
+on property:init.svc.hwfactoryinterface-hal-1-1=running
+    stop hwfactoryinterface-hal-1-1
+on property:init.svc.hwfactoryinterface-hal-1-1=restarting
+    stop hwfactoryinterface-hal-1-1
+
+# USB: init.oceanm_usb.rc (plain adb through desktop; never auto-mtp).
+on early-boot
+    # NSG / CellularPro: belt after ueventd, in case a later wildcard rematch
+    # or driver default leaves MD log nodes at 0660 radio:radio.
+    chmod 0666 /dev/ccci_md_log_ctrl
+    chmod 0666 /dev/ccci_raw_dhl
+    chmod 0666 /dev/ttyC1
+    # Ensure MTK FG runs (populates capacity / UI_SOC); stock start can race.
+    start fuelgauged
+    start fuelgauged_nvram
+    start vendor.health-default
+    # AOSP HIDL audio@7.1 — diag showed vendor.audio-hal never came up.
+    start vendor.audio-hal
+    # Conninfra firmware before WiFi HAL (creates path to /dev/wmtWifi).
+    # init_conninfra.rc is class core oneshot; unlabeled binary was dropped by
+    # init — after sepolicy label, still kick here in case of race.
+    restorecon /dev/conninfra_dev
+    start conninfra_loader
+    # NFC SN100: data dir + node perms (belt if init.mt6889.rc races).
+    mkdir /data/vendor/nfc 0770 nfc nfc
+    restorecon_recursive /data/vendor/nfc
+    chmod 0660 /dev/pn544
+    chown nfc nfc /dev/pn544
+    chmod 0660 /dev/nfc_dg
+    chown nfc nfc /dev/nfc_dg
+    # MTK backlight node (Lineage lights HAL); stock init.mt6885.rc also does this
+    # but may race / miss under our bring-up rc set.
+    chown system system /sys/class/leds/lcd-backlight/brightness
+    chmod 0664 /sys/class/leds/lcd-backlight/brightness
+    chown system system /sys/class/leds/lcd_backlight0/brightness
+    chmod 0664 /sys/class/leds/lcd_backlight0/brightness
+    chown system system /sys/class/leds/torch/brightness
+    chmod 0664 /sys/class/leds/torch/brightness
+
+# OEM HIDL hwvibrator is not the A17 AIDL path; keep it down.
+on property:init.svc.vibrator-HW-1-1=running
+    stop vibrator-HW-1-1
+
+# IR: no ConsumerIr in VINTF → register fails forever (disabled RC + belt).
+# Belt: if any leftover RC starts HIDL IR, kill it (AIDL path is vendor.ir-default).
+on property:init.svc.vendor.ir-hal-1-0=running
+    stop vendor.ir-hal-1-0
+
+# configstore@1.1: OEM seccomp blocks gettid → SIGSYS loop.
+on property:init.svc.vendor.configstore-hal=running
+    stop vendor.configstore-hal
+
+# /data keystore dirs + early KeyMint: see init.keystore_bringup.rc (system_ext)
+
+# Bring-up: keep display awake on USB so keys/scrcpy work (touch panel dead).
+# 7 = AC|USB|WIRELESS|DOCK. Re-apply after settings provider is up.
+# SetupWizard: official Lineage SUW only — no shell force-provision scripts.
+# If provisioned flags fail to stick after boot, fix the SUW app itself.
+on property:sys.boot_completed=1
+    chmod 0666 /dev/ccci_md_log_ctrl
+    chmod 0666 /dev/ccci_raw_dhl
+    chmod 0666 /dev/ttyC1
+    # USB debugging follows persist.sys.usb.config=adb. Seed the setting only
+    # when SettingsProvider has not stored it yet.
+    exec_background - system system -- /system/bin/sh /system_ext/etc/oceanm_adb_root_default.sh adb
+    exec_background - system system -- /system/bin/cmd settings put global stay_on_while_plugged_in 7
+    exec_background - system system -- /system/bin/cmd settings put system screen_off_timeout 2147483647
+    # Peak Hz from panel support_fps_list (HR SKU → 90; non-HR → 60). See
+    # oceanm_refresh_rate.sh / README — not IMEI, not glass-swap alone.
+    # Service (not exec_background): unlabeled vendor_file blocked init exec.
+    start vendor.oceanm-refresh-rate
+    # Park boot-autostart MD logging so CellularPro can attach after reboot.
+    start vendor.oceanm-mdlog-boot
+    # system domain can talk to SettingsProvider; oceanm_helper historically
+    # got "Failed transaction" and mis-seeded peak→60 (transition jank).
+    # DM clamps 90→60 on non-HR. Script still SKU-detects and sets GED caps.
+    exec_background - system system -- /system/bin/cmd settings put system peak_refresh_rate 90
+    exec_background - system system -- /system/bin/cmd settings put system min_refresh_rate 90
+    exec_background - system system -- /system/bin/cmd settings put secure match_content_frame_rate 0
+    # Standby WLAN: Settings「待机时保持 WLAN 连接」default on (ClientModeImpl
+    # also defaults to 1 when unset). Seed explicitly so sleep policy stays NEVER.
+    exec_background - system system -- /system/bin/cmd settings put global wifi_keep_connected_standby 1
+    exec_background - system system -- /system/bin/cmd settings put global wifi_sleep_policy 2
+    # Adaptive connectivity locally DEAUTH's (reason=3) when Wi‑Fi looks "poor".
+    # WifiAdaptConnObserver reads Settings.Secure keys (default 1 if missing).
+    # Writing only global adaptive_connectivity does nothing on A17 — leave Secure=0.
+    exec_background - system system -- /system/bin/cmd settings put secure adaptive_connectivity_enabled 0
+    exec_background - system system -- /system/bin/cmd settings put secure adaptive_connectivity_wifi_enabled 0
+    exec_background - system system -- /system/bin/cmd settings put global adaptive_connectivity 0
+    # gen4m: HW PNO = "not supported". Software PNO needs BOTH the WifiRes
+    # overlay bool and this DeviceConfig flag (default false in AOSP).
+    exec_background - system system -- /system/bin/device_config put wifi software_pno_enabled true
+    # NFC: clear prior pm disable-user; keep SE off. com.android.nfc must be
+    # FLAG_PERSISTENT (persistentWhenFeatureAvailable=nfc.any) so AMS starts it
+    # normally and lazy sn100x comes up on INfc getService — no am-start hacks.
+    exec_background -- /system/bin/pm enable --user 0 com.android.nfc
+    exec_background -- /system/bin/pm disable-user --user 0 com.android.se
+    stop mtk_secure_element_hal_service
+    stop hwfactoryinterface-hal-1-1
+    # Retry connectivity bring-up after data/firmware mounts settle.
+    start conninfra_loader
+    start wlan_assistant
+    start wifi_ext
+    # NVRAM only — ccci_mdinit starts from init.oceanm_cccimdinit.rc (nvram Ready).
+    start nvram_daemon
+    # USB adb keep/rebind: init.oceanm_usb.rc (vendor.oceanm-usb-desktop)
+
+# After conninfra reports ready, ensure WLAN char-dev helper + HAL are up.
+on property:vendor.connsys.driver.ready=yes
+    restorecon /dev/wmtWifi
+    restorecon /dev/conninfra_dev
+    chmod 0660 /dev/wmtWifi
+    chown wifi wifi /dev/wmtWifi
+    start wlan_assistant
+    start wifi_ext

@@ -1,0 +1,79 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index cd03659..6bbbb74 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -15,7 +15,7 @@
+ -->
+ 
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-     android:versionCode="1"
++     android:versionCode="10"
+      android:versionName="1.0.0"
+      package="com.android.carrierconfig">
+ 
+diff --git a/res/xml/vendor.xml b/res/xml/vendor.xml
+index 58a87d8..22c7ae6 100644
+--- a/res/xml/vendor.xml
++++ b/res/xml/vendor.xml
+@@ -1,6 +1,54 @@
+ <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+-<!-- This is a place for vendor-specific config values. The format and
+-     filtering rules are the same as those in carrier_config*.xml files. This
+-     file is read after any specific config file from the assets folder, so it
+-     must use explicit filters for MCC ad MNC if that is desired. -->
+-<carrier_config_list />
++<!-- OceanM vendor carrier overrides. Applied after the matched carrier XML.
++     Generic (all SIMs): VoLTE/VT flags + QoS skip for modem missing QCI=1.
++     Macau/HK CT MCC-specific remaps withdrawn pending mainland CT card. -->
++<carrier_config_list>
++    <carrier_config>
++        <boolean name="carrier_volte_available_bool" value="true" />
++        <boolean name="carrier_volte_provisioned_bool" value="true" />
++        <boolean name="carrier_volte_roaming_available_bool" value="true" />
++        <boolean name="editable_enhanced_4g_lte_bool" value="true" />
++        <boolean name="hide_enhanced_4g_lte_bool" value="false" />
++        <boolean name="enhanced_4g_lte_on_by_default_bool" value="true" />
++        <!-- VT: keep capability for explicit video MO only. Do NOT auto-offer
++             m=video on plain voice (e.g. 1008611 CRBT). No dial-test. -->
++        <boolean name="carrier_vt_available_bool" value="true" />
++        <boolean name="carrier_vt_provisioned_bool" value="true" />
++        <!-- 5G SA: allow VoNR. Gen97 packs vonr into EIMSCFG (volte|(vonr<<1));
++             clamp_vonr must be 0 so feature 6 is not forced to 0. -->
++        <boolean name="vonr_enabled_bool" value="true" />
++        <boolean name="vonr_on_by_default_bool" value="true" />
++        <boolean name="vonr_setting_visibility_bool" value="true" />
++        <!-- HIDL IRadio 1.4 DataRegStateResult has no NR VoPS field. On NR SA
++             fusion reports vopsInfo=noinit; framework then stores
++             LteVopsSupportInfo NOT_AVAILABLE and DataNetworkController
++             blocks IMS PDN with VOPS_NOT_SUPPORTED. Modem still sends
++             vops indication=1. Allow IMS PDN on home when VoPS is missing
++             so SA can keep IMS (live 2026-12-19: Slot0 registered on NR). -->
++        <int-array name="ims.ims_pdn_enabled_in_no_vops_support_int_array" num="1">
++            <item value="0" />
++        </int-array>
++        <boolean name="ims.keep_pdn_up_in_no_vops_bool" value="true" />
++        <!-- Keep IMS SMS/emergency on NGRAN as well as EUTRAN/IWLAN. -->
++        <int-array name="imssms.sms_over_ims_supported_rats_int_array" num="3">
++            <item value="6" />
++            <item value="3" />
++            <item value="5" />
++        </int-array>
++        <int-array name="imsemergency.emergency_over_ims_supported_rats_int_array" num="3">
++            <item value="6" />
++            <item value="3" />
++            <item value="5" />
++        </int-array>
++        <!-- OceanM: modem often never delivers audio dedicated bearer (QCI=1).
++             ImsStack then hits CODE_LOCAL_CALL_RESOURCE_RESERVATION_FAILED (145)
++             after dedicated_bearer_wait_timer. Allow voice on default IMS bearer
++             and skip QoS precondition so MO calls can proceed. Hot-verified
++             2026-12-15: timer=0 + precondition=false → 10086 no longer fails 145
++             (local hangup 501). -->
++        <boolean name="imsvoice.voice_qos_precondition_supported_bool" value="false" />
++        <boolean name="imsvoice.voice_on_default_bearer_supported_bool" value="true" />
++        <int name="imsvoice.dedicated_bearer_wait_timer_millis_int" value="0" />
++        <!-- Same QoS gap if/when user starts an explicit VT call. -->
++        <boolean name="imsvt.video_qos_precondition_supported_bool" value="false" />
++        <boolean name="imsvt.video_on_default_bearer_supported_bool" value="true" />
++    </carrier_config>
++</carrier_config_list>

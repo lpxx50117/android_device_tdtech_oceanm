@@ -1,0 +1,9 @@
+cc_library_shared {
+    name: "libbase_basename_compat",
+    vendor: true,
+    compile_multilib: "both",
+    srcs: ["basename_compat.cpp"],
+    shared_libs: ["libbase"],
+    // Keep the old Basename(string) visible to DT_NEEDED consumers via preload.
+    allow_undefined_symbols: false,
+}

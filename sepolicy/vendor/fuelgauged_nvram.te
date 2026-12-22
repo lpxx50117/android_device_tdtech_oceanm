@@ -1,0 +1,24 @@
+type fuelgauged_nvram, domain;
+type fuelgauged_nvram_exec, exec_type, file_type, vendor_file_type;
+
+init_daemon_domain(fuelgauged_nvram)
+
+allow fuelgauged_nvram self:capability { chown fsetid };
+allow fuelgauged_nvram kmsg_device:chr_file w_file_perms;
+
+# Wrapper shebang → /system/bin/sh, then exec fuelgauged_nvram + LD_PRELOAD compat.
+allow fuelgauged_nvram shell_exec:file rx_file_perms;
+allow fuelgauged_nvram fuelgauged_nvram_exec:file rx_file_perms;
+allow fuelgauged_nvram vendor_file:file { read open getattr map execute execute_no_trans };
+
+r_dir_file(fuelgauged_nvram, sysfs_batteryinfo)
+allow fuelgauged_nvram sysfs_batteryinfo:file w_file_perms;
+allow fuelgauged_nvram sysfs:file rw_file_perms;
+allow fuelgauged_nvram sysfs:dir r_dir_perms;
+
+allow fuelgauged_nvram mnt_vendor_file:dir create_dir_perms;
+allow fuelgauged_nvram mnt_vendor_file:file create_file_perms;
+allow fuelgauged_nvram vendor_data_file:dir create_dir_perms;
+allow fuelgauged_nvram vendor_data_file:file create_file_perms;
+
+permissive fuelgauged_nvram;

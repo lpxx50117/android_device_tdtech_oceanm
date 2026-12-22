@@ -1,0 +1,4 @@
+add_service(radio, mtk_ims_service)
+add_service(radio, mtk_mwis_service)
+allow radio mtk_ims_service:service_manager find;
+allow radio mtk_mwis_service:service_manager find;

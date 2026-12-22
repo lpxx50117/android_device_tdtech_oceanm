@@ -1,0 +1,19 @@
+<!-- MTK/Huawei Camera HIDL — required in DEVICE_MANIFEST_FILE (assembled into
+     /vendor/etc/vintf/manifest.xml). Do NOT also push this file into
+     vendor/etc/vintf/manifest/ on a live image that already assembled it.
+     Instances match stock EMUI: camerahalserver → internal/0,
+     virtualcamera.provider@2.4-service → virtual/0. -->
+<manifest version="1.0" type="device">
+    <hal format="hidl">
+        <name>android.hardware.camera.provider</name>
+        <transport>hwbinder</transport>
+        <version>2.4</version>
+        <interface>
+            <name>ICameraProvider</name>
+            <instance>internal/0</instance>
+            <instance>virtual/0</instance>
+        </interface>
+        <fqname>@2.4::ICameraProvider/internal/0</fqname>
+        <fqname>@2.4::ICameraProvider/virtual/0</fqname>
+    </hal>
+</manifest>

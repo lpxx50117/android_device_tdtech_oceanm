@@ -1,0 +1,33 @@
+# Device-tree override of stock init.tee.rc (LOS bring-up).
+# Stock uses Huawei-only domains (system_teecd/tlogcat) and leaves teecd as
+# vendor_file → init cannot exec. Keep teecd under AOSP tee domain; disable
+# helpers that lack policy. Software KeyMint covers keystore for now.
+
+on init
+    chmod 0400 /dev/hisi_teelog
+    chown system system /sys/kernel/tui/c_state
+
+# Secure OS agent — needs system_teecd domain (absent); leave disabled.
+service teeauth /system/bin/tee_auth_daemon
+    class early_hal
+    user system
+    group system readproc
+    disabled
+
+service teecd /vendor/bin/teecd
+    class early_hal
+    user root
+    group root system readproc
+    # Rely on tee_exec → tee domain_auto_trans (see file_contexts)
+
+service teelogcat /vendor/bin/tlogcat -f
+    class late_start
+    user root
+    group system
+    disabled
+
+on post-fs-data
+    mkdir /data/vendor/sec_storage_data 0700 system system
+    mkdir /data/vendor/sec_storage_data_users 0700 system system
+    mkdir /data/vendor/log/sec_storage_data 0775 system system
+    mkdir /data/vendor/log/sec_storage_data/log 0755 system system

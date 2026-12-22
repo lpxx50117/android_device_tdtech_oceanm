@@ -1,0 +1,46 @@
+From: oceanm bring-up <oceanm@local>
+Subject: av: OmxInfoBuilder supplement MTK HEVC/AVC/VP9 profile levels
+
+OceanM / LOS24 tree-outside change. Device tree remains under device/tdtech/oceanm.
+Apply against: frameworks/av
+
+
+diff --git a/media/libstagefright/OmxInfoBuilder.cpp b/media/libstagefright/OmxInfoBuilder.cpp
+--- a/media/libstagefright/OmxInfoBuilder.cpp
++++ b/media/libstagefright/OmxInfoBuilder.cpp
+@@ -83,6 +83,35 @@
+             node.owner.c_str(), node.name.c_str(), mediaType, isEncoder, caps);
+     if (err != OK) {
+         return err;
++    }
++
++    // OceanM / MTK V4L2: getVideoProfileLevel ioctl often returns EINVAL, so OMX
++    // only advertises Main/Level1 (≈536px). Cloud RTC then rejects HEVC
++    // (-1025 "codec for 2 not found or stream size exceeds limit"). Supplement
++    // with levels the SoC actually supports (4K@30 class) when the node is MTK HW.
++    if (!isEncoder && hasPrefix(node.name, "OMX.MTK.VIDEO.DECODER.")) {
++        if (strcasecmp(mediaType, MEDIA_MIMETYPE_VIDEO_HEVC) == 0) {
++            caps->addProfileLevel(
++                    OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel51);
++            caps->addProfileLevel(
++                    OMX_VIDEO_HEVCProfileMain, OMX_VIDEO_HEVCMainTierLevel52);
++            caps->addProfileLevel(
++                    OMX_VIDEO_HEVCProfileMain10, OMX_VIDEO_HEVCMainTierLevel51);
++        } else if (strcasecmp(mediaType, MEDIA_MIMETYPE_VIDEO_AVC) == 0) {
++            caps->addProfileLevel(
++                    OMX_VIDEO_AVCProfileBaseline, OMX_VIDEO_AVCLevel52);
++            caps->addProfileLevel(
++                    OMX_VIDEO_AVCProfileMain, OMX_VIDEO_AVCLevel52);
++            caps->addProfileLevel(
++                    OMX_VIDEO_AVCProfileHigh, OMX_VIDEO_AVCLevel52);
++            caps->addProfileLevel(
++                    OMX_VIDEO_AVCProfileConstrainedBaseline, OMX_VIDEO_AVCLevel52);
++            caps->addProfileLevel(
++                    OMX_VIDEO_AVCProfileConstrainedHigh, OMX_VIDEO_AVCLevel52);
++        } else if (strcasecmp(mediaType, MEDIA_MIMETYPE_VIDEO_VP9) == 0) {
++            caps->addProfileLevel(OMX_VIDEO_VP9Profile0, OMX_VIDEO_VP9Level51);
++            caps->addProfileLevel(OMX_VIDEO_VP9Profile0, OMX_VIDEO_VP9Level52);
++        }
+     }
+     return OK;
+ }

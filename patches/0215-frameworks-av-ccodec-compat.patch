@@ -1,0 +1,66 @@
+diff --git a/media/codec2/sfplugin/CCodec.cpp b/media/codec2/sfplugin/CCodec.cpp
+index 292e9ab..044cdc8 100644
+--- a/media/codec2/sfplugin/CCodec.cpp
++++ b/media/codec2/sfplugin/CCodec.cpp
+@@ -2186,6 +2186,14 @@ void CCodec::createInputSurface() {
+     }
+ 
+     sp<PersistentSurface> persistentSurface = createCompatibleInputSurface();
++    // M40: software Codec2 omits InputSurface and OMX HAL is absent → both
++    // CreateInputSurface paths can return null. Soft-fail instead of NPE so
++    // scrcpy/server does not SIGSEGV the host connection.
++    if (persistentSurface == nullptr) {
++        ALOGE("M40: createCompatibleInputSurface returned null");
++        mCallback->onInputSurfaceCreationFailed(NO_INIT);
++        return;
++    }
+     PersistentSurface::SurfaceType surfaceType = persistentSurface->getType();
+     if (surfaceType == PersistentSurface::TYPE_AIDLSOURCE) {
+         ::ndk::SpAIBinder aidlTarget = persistentSurface->getAidlTarget();
+@@ -3441,26 +3449,28 @@ PersistentSurface *CCodec::CreateInputSurface(const std::shared_ptr<Codec2Client
+                 mediaflagtools::nativeWindowToSurfaceType(window),
+                 interface);
+     }
+-    if (property_get_int32("debug.stagefright.c2inputsurface", 0) == -1) {
+-        sp<IGraphicBufferProducer> gbp;
+-        sp<AidlGraphicBufferSource> gbs = new AidlGraphicBufferSource();
+-        status_t err = gbs->initCheck();
+-        if (err != OK) {
+-            ALOGE("Failed to create persistent input surface: error %d", err);
+-            return nullptr;
+-        }
+-        ALOGD("aidl based PersistentSurface created");
+-        std::shared_ptr<WAidlGraphicBufferSource> wrapper =
+-                ::ndk::SharedRefBase::make<WAidlGraphicBufferSource>(gbs);
+-
+-        // Update this to use a MediaSurfaceType in a follow up CL.
+-        return new PersistentSurface(
+-              PersistentSurface::TYPE_AIDLSOURCE,
+-              mediaflagtools::igbpToSurfaceType(gbs->getIGraphicBufferProducer()),
+-              wrapper->asBinder());
+-    } else {
++    // M40: vendor OMX was conflict-skipped and software Codec2 omits InputSurface.
++    // Always fall back to AidlGraphicBufferSource (was gated on
++    // debug.stagefright.c2inputsurface=-1 which is easy to miss at runtime).
++    // Set debug.stagefright.c2inputsurface=0 to disable this fallback.
++    if (property_get_int32("debug.stagefright.c2inputsurface", -1) == 0) {
+         return nullptr;
+     }
++    sp<IGraphicBufferProducer> gbp;
++    sp<AidlGraphicBufferSource> gbs = new AidlGraphicBufferSource();
++    status_t err = gbs->initCheck();
++    if (err != OK) {
++        ALOGE("Failed to create persistent input surface: error %d", err);
++        return nullptr;
++    }
++    ALOGD("M40: aidl based PersistentSurface created (C2/OMX InputSurface missing)");
++    std::shared_ptr<WAidlGraphicBufferSource> wrapper =
++            ::ndk::SharedRefBase::make<WAidlGraphicBufferSource>(gbs);
++
++    return new PersistentSurface(
++          PersistentSurface::TYPE_AIDLSOURCE,
++          mediaflagtools::igbpToSurfaceType(gbs->getIGraphicBufferProducer()),
++          wrapper->asBinder());
+ }
+ 
+ class IntfCache {
